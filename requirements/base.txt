@@ -1,0 +1,27 @@
+# Core runtime — pin exact versions in your lockfile at install time.
+Django
+djangorestframework
+django-environ
+psycopg[binary]
+drf-spectacular
+django-cors-headers
+argon2-cffi
+celery
+redis
+django-redis
+django-celery-beat
+phonenumbers
+django-phonenumber-field
+django-filter
+httpx
+tenacity
+holidays
+django-axes
+django-csp
+cryptography
+reportlab
+openpyxl
+maxminddb
+user-agents
+google-auth
+requests

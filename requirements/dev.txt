@@ -1,0 +1,13 @@
+-r base.txt
+pytest
+pytest-django
+factory_boy
+faker
+ruff
+mypy
+django-stubs
+djangorestframework-stubs
+bandit
+pip-audit
+pre-commit
+django-debug-toolbar

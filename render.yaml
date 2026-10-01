@@ -1,0 +1,184 @@
+# Render Blueprint for the Ekatostore backend (Django API, Celery worker, Celery beat,
+# Postgres, Key Value/Redis). Everything in Frankfurt so the services talk over
+# Render's private network. Full walkthrough: docs/DEPLOY-RENDER.md
+#
+# Secrets are `sync: false` on the web service: Render asks for each one when the
+# Blueprint is first applied. The worker and beat copy them from the web service
+# (fromService ... envVarKey), so each secret is typed once. No YAML anchors:
+# Render's Blueprint sync doesn't support them, so the worker env is written out twice.
+
+databases:
+  - name: ekatostore-db
+    plan: basic-256mb
+    region: frankfurt
+    databaseName: ekatostore
+    user: ekatostore
+    postgresMajorVersion: "16"
+
+envVarGroups:
+  - name: ekatostore-config
+    envVars:
+      - key: DJANGO_SETTINGS_MODULE
+        value: config.settings.prod
+      # Your API's custom domain (Render's own *.onrender.com host is added automatically).
+      - key: DJANGO_ALLOWED_HOSTS
+        value: api.ekatostore.co
+      - key: CSRF_TRUSTED_ORIGINS
+        value: https://api.ekatostore.co
+      - key: CORS_ALLOWED_ORIGINS
+        value: https://ekatostore.co,https://www.ekatostore.co
+      - key: PUBLIC_SHOP_URL
+        value: https://ekatostore.co
+      - key: FRONTEND_STAFF_URL
+        value: https://ekatostore.co
+      - key: PAYSTACK_CALLBACK_URL
+        value: https://ekatostore.co/checkout/callback
+      - key: DEFAULT_FROM_EMAIL
+        value: Ekatostore <no-reply@notifications.ekatostore.co>
+      - key: SAILUP_SENDER_ID
+        value: Ekatostore
+      - key: OTP_WEB_OTP_HOST
+        value: ekatostore.co
+      - key: TURNSTILE_HOSTNAMES
+        value: ekatostore.co,www.ekatostore.co
+      # Render's private network: requests from the frontend (and Render's proxy)
+      # arrive from 10.x addresses, so their X-Forwarded-For carries the real buyer IP.
+      - key: TRUSTED_PROXY_IPS
+        value: 10.0.0.0/8
+      - key: GEOIP_PROVIDER
+        value: dbip
+      - key: LOG_LEVEL
+        value: INFO
+
+services:
+  - type: keyvalue
+    name: ekatostore-redis
+    plan: starter
+    region: frankfurt
+    # Celery's queue lives here: never evict keys to free memory.
+    maxmemoryPolicy: noeviction
+    ipAllowList: []   # private network only
+
+  - type: web
+    name: ekatostore-api
+    runtime: python
+    plan: starter
+    region: frankfurt
+    buildCommand: bash bin/render-build.sh
+    preDeployCommand: python manage.py migrate --noinput
+    startCommand: gunicorn config.wsgi:application -c config/gunicorn.conf.py
+    healthCheckPath: /health/
+    envVars:
+      - fromGroup: ekatostore-config
+      - key: WEB_CONCURRENCY
+        value: "2"
+      - key: DATABASE_URL
+        fromDatabase: { name: ekatostore-db, property: connectionString }
+      - key: CACHE_URL
+        fromService: { type: keyvalue, name: ekatostore-redis, property: connectionString }
+      - key: CELERY_BROKER_URL
+        fromService: { type: keyvalue, name: ekatostore-redis, property: connectionString }
+      - key: DJANGO_SECRET_KEY
+        generateValue: true
+      # --- Secrets: Render prompts for these on first apply ---
+      - key: FIELD_ENCRYPTION_KEYS
+        sync: false
+      - key: PAYSTACK_SECRET_KEY
+        sync: false
+      - key: PAYSTACK_PUBLIC_KEY
+        sync: false
+      - key: CLOUDINARY_CLOUD_NAME
+        sync: false
+      - key: CLOUDINARY_API_KEY
+        sync: false
+      - key: CLOUDINARY_API_SECRET
+        sync: false
+      - key: RESEND_API_KEY
+        sync: false
+      - key: RESEND_WEBHOOK_SECRET
+        sync: false
+      - key: SAILUP_API_KEY
+        sync: false
+      - key: SAILUP_WEBHOOK_SECRET
+        sync: false
+      - key: TURNSTILE_SITE_KEY
+        sync: false
+      - key: TURNSTILE_SECRET_KEY
+        sync: false
+      - key: GOOGLE_OAUTH_CLIENT_IDS
+        sync: false
+      - key: SENTRY_DSN
+        sync: false
+
+  - type: worker
+    name: ekatostore-worker
+    runtime: python
+    plan: starter
+    region: frankfurt
+    buildCommand: pip install --upgrade pip && pip install -r requirements/prod.txt
+    startCommand: celery -A config worker -l info --concurrency 2
+    envVars:
+      - fromGroup: ekatostore-config
+      - key: DATABASE_URL
+        fromDatabase: { name: ekatostore-db, property: connectionString }
+      - key: CACHE_URL
+        fromService: { type: keyvalue, name: ekatostore-redis, property: connectionString }
+      - key: CELERY_BROKER_URL
+        fromService: { type: keyvalue, name: ekatostore-redis, property: connectionString }
+      - key: DJANGO_SECRET_KEY
+        fromService: { type: web, name: ekatostore-api, envVarKey: DJANGO_SECRET_KEY }
+      - key: FIELD_ENCRYPTION_KEYS
+        fromService: { type: web, name: ekatostore-api, envVarKey: FIELD_ENCRYPTION_KEYS }
+      - key: PAYSTACK_SECRET_KEY
+        fromService: { type: web, name: ekatostore-api, envVarKey: PAYSTACK_SECRET_KEY }
+      - key: PAYSTACK_PUBLIC_KEY
+        fromService: { type: web, name: ekatostore-api, envVarKey: PAYSTACK_PUBLIC_KEY }
+      - key: CLOUDINARY_CLOUD_NAME
+        fromService: { type: web, name: ekatostore-api, envVarKey: CLOUDINARY_CLOUD_NAME }
+      - key: CLOUDINARY_API_KEY
+        fromService: { type: web, name: ekatostore-api, envVarKey: CLOUDINARY_API_KEY }
+      - key: CLOUDINARY_API_SECRET
+        fromService: { type: web, name: ekatostore-api, envVarKey: CLOUDINARY_API_SECRET }
+      - key: RESEND_API_KEY
+        fromService: { type: web, name: ekatostore-api, envVarKey: RESEND_API_KEY }
+      - key: SAILUP_API_KEY
+        fromService: { type: web, name: ekatostore-api, envVarKey: SAILUP_API_KEY }
+      - key: SENTRY_DSN
+        fromService: { type: web, name: ekatostore-api, envVarKey: SENTRY_DSN }
+
+  # Exactly ONE beat: it schedules the periodic jobs; two would run each job twice.
+  - type: worker
+    name: ekatostore-beat
+    runtime: python
+    plan: starter
+    region: frankfurt
+    buildCommand: pip install --upgrade pip && pip install -r requirements/prod.txt
+    startCommand: celery -A config beat -l info
+    envVars:
+      - fromGroup: ekatostore-config
+      - key: DATABASE_URL
+        fromDatabase: { name: ekatostore-db, property: connectionString }
+      - key: CACHE_URL
+        fromService: { type: keyvalue, name: ekatostore-redis, property: connectionString }
+      - key: CELERY_BROKER_URL
+        fromService: { type: keyvalue, name: ekatostore-redis, property: connectionString }
+      - key: DJANGO_SECRET_KEY
+        fromService: { type: web, name: ekatostore-api, envVarKey: DJANGO_SECRET_KEY }
+      - key: FIELD_ENCRYPTION_KEYS
+        fromService: { type: web, name: ekatostore-api, envVarKey: FIELD_ENCRYPTION_KEYS }
+      - key: PAYSTACK_SECRET_KEY
+        fromService: { type: web, name: ekatostore-api, envVarKey: PAYSTACK_SECRET_KEY }
+      - key: PAYSTACK_PUBLIC_KEY
+        fromService: { type: web, name: ekatostore-api, envVarKey: PAYSTACK_PUBLIC_KEY }
+      - key: CLOUDINARY_CLOUD_NAME
+        fromService: { type: web, name: ekatostore-api, envVarKey: CLOUDINARY_CLOUD_NAME }
+      - key: CLOUDINARY_API_KEY
+        fromService: { type: web, name: ekatostore-api, envVarKey: CLOUDINARY_API_KEY }
+      - key: CLOUDINARY_API_SECRET
+        fromService: { type: web, name: ekatostore-api, envVarKey: CLOUDINARY_API_SECRET }
+      - key: RESEND_API_KEY
+        fromService: { type: web, name: ekatostore-api, envVarKey: RESEND_API_KEY }
+      - key: SAILUP_API_KEY
+        fromService: { type: web, name: ekatostore-api, envVarKey: SAILUP_API_KEY }
+      - key: SENTRY_DSN
+        fromService: { type: web, name: ekatostore-api, envVarKey: SENTRY_DSN }

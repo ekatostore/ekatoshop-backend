@@ -1,0 +1,34 @@
+"""Settings for the test suite — fast and isolated."""
+from .base import *  # noqa
+
+DEBUG = False
+DATABASES = {  # noqa: F405
+    "default": env.db(  # noqa: F405
+        "TEST_DATABASE_URL",
+        default="postgres://ekato:ekato@localhost:5432/ekatoshop",
+    ),
+}
+
+# Fast, insecure hasher — tests only.
+PASSWORD_HASHERS = ["django.contrib.auth.hashers.MD5PasswordHasher"]
+
+# Run Celery tasks inline; no broker needed.
+CELERY_TASK_ALWAYS_EAGER = True
+CELERY_TASK_EAGER_PROPAGATES = True
+
+EMAIL_BACKEND = "django.core.mail.backends.locmem.EmailBackend"
+# Tests never talk to Resend, whatever is in .env: no key → notifications only
+# log, and the Resend tests supply their own fake key and fake HTTP.
+RESEND_API_KEY = ""
+RESEND_WEBHOOK_SECRET = ""
+SAILUP_API_KEY = ""          # tests never send real SMS either
+SAILUP_WEBHOOK_SECRET = ""
+
+# Disable throttling in tests (rate limits aren't the unit under test here).
+REST_FRAMEWORK = dict(REST_FRAMEWORK)  # noqa: F405
+REST_FRAMEWORK["DEFAULT_THROTTLE_RATES"] = {
+    k: None for k in REST_FRAMEWORK["DEFAULT_THROTTLE_RATES"]
+}
+
+# Axes off in tests (RBAC/negative tests perform many intentional bad logins).
+AXES_ENABLED = False

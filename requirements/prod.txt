@@ -1,0 +1,8 @@
+-r base.txt
+gunicorn
+uvicorn
+sentry-sdk
+django-structlog
+django-storages
+boto3
+whitenoise
