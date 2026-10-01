@@ -7,6 +7,9 @@ DEBUG = False
 if SECRET_KEY == "dev-insecure-change-me":  # noqa: F405, S105
     raise RuntimeError("DJANGO_SECRET_KEY must be set in production.")
 
+# drf-spectacular's checks only describe how precisely the API documentation is
+# typed ("defaulting to string"); they don't affect the running app or security.
+# Silenced here so `check --deploy` shows what matters.
 SILENCED_SYSTEM_CHECKS = ["drf_spectacular.W001", "drf_spectacular.W002"]
 
 ALLOWED_HOSTS = env.list("DJANGO_ALLOWED_HOSTS")  # noqa: F405  (required)

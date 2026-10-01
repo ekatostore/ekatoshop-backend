@@ -140,9 +140,9 @@ REST_FRAMEWORK = {
         "rest_framework.permissions.IsAuthenticated",
     ],
     "DEFAULT_THROTTLE_CLASSES": [
-        "rest_framework.throttling.AnonRateThrottle",
-        "rest_framework.throttling.UserRateThrottle",
-        "rest_framework.throttling.ScopedRateThrottle",
+        "apps.common.throttles.AnonRateThrottle",
+        "apps.common.throttles.UserRateThrottle",
+        "apps.common.throttles.ScopedRateThrottle",
     ],
     # Friendly rate-limit messages ("try again in 57 minutes"); everything else is DRF's default.
     "EXCEPTION_HANDLER": "apps.common.exceptions.exception_handler",
@@ -152,7 +152,7 @@ REST_FRAMEWORK = {
         "login": "10/min",
         "otp": "6/min",
         "signup": "20/hour",
-        "reset": "6/hour",
+        "reset": "6/15m",          # longest wait 15 min (codes still have per-number caps + Turnstile)
         "webhook": "2000/min",
         "search": "120/min",   # ⌘K global search (typing); own bucket
         "events": "600/min",   # storefront funnel tracking

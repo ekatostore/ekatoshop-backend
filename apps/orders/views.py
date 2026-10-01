@@ -21,7 +21,7 @@ from rest_framework.decorators import action
 from rest_framework.filters import OrderingFilter
 from rest_framework.permissions import AllowAny
 from rest_framework.response import Response
-from rest_framework.throttling import ScopedRateThrottle
+from apps.common.throttles import ScopedRateThrottle
 from rest_framework.views import APIView
 
 from apps.accounts.auth import CustomerTokenAuthentication, StaffTokenAuthentication
@@ -631,7 +631,7 @@ class AddMomoView(APIView):
     throttle_scope = "otp"
 
     def get_throttles(self):
-        from rest_framework.throttling import ScopedRateThrottle
+        from apps.common.throttles import ScopedRateThrottle
         return [ScopedRateThrottle()]
 
     @extend_schema(tags=["Shop · Orders"], summary="Add a MoMo wallet (₵1 prompt, refunded)")

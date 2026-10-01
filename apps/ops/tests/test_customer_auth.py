@@ -38,8 +38,7 @@ def _signup(api, **kw):
 
 
 def test_signup_requires_terms_and_records_consent(api, sms):
-    r = api.post(f"{A}/signup/", {"full_name": "A",
-                 "phone": "0245517788"}, format="json")
+    r = api.post(f"{A}/signup/", {"full_name": "A", "phone": "0245517788"}, format="json")
     assert r.status_code == 400 and "accepted_terms" in r.data
     r = _signup(api, marketing_whatsapp_opt_in=True, password="weakpass")
     assert r.status_code == 400 and "password" in r.data           # no number / capital
@@ -54,8 +53,7 @@ def test_signup_requires_terms_and_records_consent(api, sms):
 
 def test_password_lockout_does_not_block_codes(api, sms):
     _signup(api)
-    api.post(f"{A}/verify-phone/", {"phone": "0245517788",
-             "code": sms["code"]}, format="json")
+    api.post(f"{A}/verify-phone/", {"phone": "0245517788", "code": sms["code"]}, format="json")
     for left in (4, 3, 2, 1):
         r = api.post(f"{A}/login/", {"identifier": "0245517788", "password": "Wrong1pass"},
                      format="json")
@@ -70,19 +68,15 @@ def test_password_lockout_does_not_block_codes(api, sms):
     api.post(f"{A}/otp/request/", {"phone": "0245517788"}, format="json")
     r = api.post(f"{A}/otp/verify/", {"phone": "0245517788", "code": sms["code"]},
                  format="json")
-    # code sign-in works
-    assert r.status_code == 200
+    assert r.status_code == 200                                     # code sign-in works
     assert Customer.objects.get(phone="+233245517788").locked_until is None
 
 
 def test_reset_verify_then_confirm_with_token(api, sms):
     _signup(api)
-    api.post(f"{A}/verify-phone/", {"phone": "0245517788",
-             "code": sms["code"]}, format="json")
-    opts = api.post(f"{A}/password-reset/options/",
-                    {"phone": "0245517788"}, format="json").data
-    # no verified email
-    assert opts["sms"] and opts["email"] is None
+    api.post(f"{A}/verify-phone/", {"phone": "0245517788", "code": sms["code"]}, format="json")
+    opts = api.post(f"{A}/password-reset/options/", {"phone": "0245517788"}, format="json").data
+    assert opts["sms"] and opts["email"] is None                    # no verified email
     api.post(f"{A}/password-reset/", {"phone": "0245517788"}, format="json")
     bad = api.post(f"{A}/password-reset/verify/", {"phone": "0245517788", "code": "000000"},
                    format="json")
@@ -94,8 +88,7 @@ def test_reset_verify_then_confirm_with_token(api, sms):
     assert r.status_code == 200 and r.data["token"] and "revoked_sessions" in r.data
     again = api.post(f"{A}/password-reset/confirm/",
                      {"reset_token": tok, "new_password": "Other1pass"}, format="json")
-    # single-use
-    assert again.data["code"] == "reset_token_invalid"
+    assert again.data["code"] == "reset_token_invalid"               # single-use
 
 
 def test_sms_guard_country_and_caps(api, sms):
@@ -104,10 +97,8 @@ def test_sms_guard_country_and_caps(api, sms):
     _signup(api)
     for _ in range(4):
         OtpSendLog.objects.create(phone="+233245517788", purpose="login")
-    r = api.post(f"{A}/verify-phone/resend/",
-                 {"phone": "0245517788"}, format="json")
-    assert r.status_code == 429 and r.data["code"] in (
-        "otp_limit", "otp_cooldown")
+    r = api.post(f"{A}/verify-phone/resend/", {"phone": "0245517788"}, format="json")
+    assert r.status_code == 429 and r.data["code"] in ("otp_limit", "otp_cooldown")
 
 
 def test_email_code_only_for_verified_email(api, sms):
@@ -116,11 +107,9 @@ def test_email_code_only_for_verified_email(api, sms):
     c.phone_verified = True
     c.save()
     api.post(f"{A}/otp/request/", {"email": "kofi@example.com"}, format="json")
-    assert "email_body" not in sms or "code is" not in sms.get(
-        "email_body", "")
+    assert "email_body" not in sms or "code is" not in sms.get("email_body", "")
     token = re.search(r"token=(\S+)", sms["email_body"]).group(1)
-    assert api.post(f"{A}/email/verify/", {"token": token},
-                    format="json").status_code == 200
+    assert api.post(f"{A}/email/verify/", {"token": token}, format="json").status_code == 200
     OtpSendLog.objects.all().delete()
     api.post(f"{A}/otp/request/", {"email": "kofi@example.com"}, format="json")
     code = re.search(r"\b(\d{6})\b", sms["email_body"]).group(1)
@@ -147,8 +136,7 @@ def test_google_flow(api, sms, monkeypatch, settings):
     c = Customer.objects.get(phone="+233245517799")
     assert c.google_sub == "g-123" and c.email_verified
     again = api.post(f"{A}/google/", {"id_token": "x"}, format="json")
-    # linked now
-    assert again.data.get("token")
+    assert again.data.get("token")                                  # linked now
 
 
 def test_public_config_stats_and_summary(api, sms, campaign_factory, customer_factory):

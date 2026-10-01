@@ -85,8 +85,7 @@ def test_revoke_others_keeps_current(api):
 def test_password_reset_flow(api):
     from django.core import mail
     make_staff(email="reset@e.test")
-    api.post("/api/v1/auth/staff/password-reset/",
-             {"email": "reset@e.test"}, format="json")
+    api.post("/api/v1/auth/staff/password-reset/", {"email": "reset@e.test"}, format="json")
     assert len(mail.outbox) == 1
     token = re.search(r"token=([\w.:\-]+)", mail.outbox[0].body).group(1)
     r = api.post("/api/v1/auth/staff/password-reset/confirm/",

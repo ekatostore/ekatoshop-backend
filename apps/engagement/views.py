@@ -679,7 +679,7 @@ class FunnelEventsView(APIView):
     throttle_scope = "events"
 
     def get_throttles(self):
-        from rest_framework.throttling import ScopedRateThrottle
+        from apps.common.throttles import ScopedRateThrottle
         return [ScopedRateThrottle()]
 
     @extend_schema(tags=["Shop · Tracking"], summary="Record storefront funnel events")
@@ -883,7 +883,7 @@ class ShopUploadSignView(APIView):
     throttle_scope = "uploads"
 
     def get_throttles(self):
-        from rest_framework.throttling import ScopedRateThrottle
+        from apps.common.throttles import ScopedRateThrottle
         return [ScopedRateThrottle()]
 
     @extend_schema(tags=["Shop · Account"], summary="Sign a photo upload")
