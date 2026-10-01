@@ -4,7 +4,7 @@
 set -o errexit
 
 pip install --upgrade pip
-pip install -r requirements/prod.txt
+pip install -r requirements/prod.txt -c requirements/constraints.txt
 python manage.py collectstatic --noinput
 # Sign-in locations ("Accra, Ghana") come from this file. A failed download
 # mustn't block a deploy: locations just show as unknown until the next one.

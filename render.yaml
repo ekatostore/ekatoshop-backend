@@ -120,7 +120,7 @@ services:
     runtime: python
     plan: starter
     region: frankfurt
-    buildCommand: pip install --upgrade pip && pip install -r requirements/prod.txt
+    buildCommand: pip install --upgrade pip && pip install -r requirements/prod.txt -c requirements/constraints.txt
     startCommand: celery -A config worker -l info --concurrency 2
     envVars:
       - fromGroup: ekatostore-config
@@ -166,7 +166,7 @@ services:
     runtime: python
     plan: starter
     region: frankfurt
-    buildCommand: pip install --upgrade pip && pip install -r requirements/prod.txt
+    buildCommand: pip install --upgrade pip && pip install -r requirements/prod.txt -c requirements/constraints.txt
     startCommand: celery -A config beat -l info
     envVars:
       - fromGroup: ekatostore-config

@@ -23,6 +23,10 @@ RESEND_API_KEY = ""
 RESEND_WEBHOOK_SECRET = ""
 SAILUP_API_KEY = ""          # tests never send real SMS either
 SAILUP_WEBHOOK_SECRET = ""
+# No security check unless a test turns it on (override_settings) - whatever .env says.
+TURNSTILE_SECRET_KEY = ""
+TURNSTILE_SITE_KEY = ""
+TURNSTILE_HOSTNAMES = []
 
 # Disable throttling in tests (rate limits aren't the unit under test here).
 REST_FRAMEWORK = dict(REST_FRAMEWORK)  # noqa: F405
