@@ -25,3 +25,4 @@ maxminddb
 user-agents
 google-auth
 requests
+pillow

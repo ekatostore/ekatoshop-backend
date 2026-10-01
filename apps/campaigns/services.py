@@ -522,75 +522,25 @@ def launch_broadcast(campaign, notify, actor=None):
     return counts
 
 
-def render_flier_png(campaign):
-    """A shareable portrait PNG flier (title, live price, MOQ progress, deadline,
-    share link). Text-only so it needs no remote image fetch. Requires DejaVu
-    fonts (fonts-dejavu-core); falls back to the bitmap font if absent."""
-    from io import BytesIO
+def render_flier_png(campaign, link=None):
+    """The shareable flier (PNG, see flier.py): product, current group price,
+    progress, closing date, and a QR code for `link` (default: the plain share
+    link; buyers' fliers pass theirs with ?ref=). Bundled fonts - no system fonts."""
+    from .flier import draw_flier
 
-    from PIL import Image, ImageDraw, ImageFont
+    tier = current_tier_for(campaign, list(campaign.tiers.all())) or campaign.tiers.order_by("sequence").first()
+    title = (campaign.product.title if campaign.product_id and campaign.product.title else campaign.title).strip()
+    closes = timezone.localtime(campaign.deadline)
+    base = share_url(campaign)
+    host = _settings.PUBLIC_SHOP_URL.rstrip("/").split("://", 1)[-1]
+    return draw_flier(
+        title=title,
+        price_ghs=tier.unit_price_ghs if tier else None,
+        joined=campaign.committed_units,
+        target=campaign.moq_target,
+        closes=f"{closes.day} {closes:%b}",
+        link=link or base,
+        display_link=f"{host}/c/{campaign.code}",
+    )
 
-    W, H = 1080, 1350
-    TEAL, WHITE, LIGHT, TRACK = (15, 118, 110), (255, 255, 255), (178, 223, 219), (6, 78, 74)
-    img = Image.new("RGB", (W, H), TEAL)
-    d = ImageDraw.Draw(img)
 
-    def font(sz, bold=True):
-        base = "/usr/share/fonts/truetype/dejavu/"
-        name = "DejaVuSans-Bold.ttf" if bold else "DejaVuSans.ttf"
-        try:
-            return ImageFont.truetype(base + name, sz)
-        except OSError:
-            return ImageFont.load_default()
-
-    def wrap(text, fnt, max_w):
-        words, lines, cur = text.split(), [], ""
-        for w in words:
-            trial = (cur + " " + w).strip()
-            if d.textlength(trial, font=fnt) <= max_w:
-                cur = trial
-            else:
-                if cur:
-                    lines.append(cur)
-                cur = w
-        if cur:
-            lines.append(cur)
-        return lines[:3]
-
-    M = 80
-    d.text((M, 70), "ekatostore", font=font(40), fill=LIGHT)
-    y = 180
-    for line in wrap(campaign.title, font(76), W - 2 * M):
-        d.text((M, y), line, font=font(76), fill=WHITE)
-        y += 92
-
-    tier = current_tier_for(campaign, list(campaign.tiers.all()))
-    if not tier:
-        tier = campaign.tiers.order_by("sequence").first()
-    if tier:
-        y += 40
-        d.text((M, y), "Group price", font=font(38, bold=False), fill=LIGHT)
-        y += 56
-        d.text((M, y), f"GHS {tier.unit_price_ghs:,.0f} / unit", font=font(96), fill=WHITE)
-        y += 130
-
-    # MOQ progress bar
-    pct = min(1.0, campaign.committed_units / campaign.moq_target) if campaign.moq_target else 0.0
-    y += 40
-    d.text((M, y), f"{campaign.committed_units} / {campaign.moq_target} committed",
-           font=font(44), fill=WHITE)
-    y += 70
-    bar_w = W - 2 * M
-    d.rounded_rectangle([M, y, M + bar_w, y + 40], radius=20, fill=TRACK)
-    if pct > 0:
-        d.rounded_rectangle([M, y, M + int(bar_w * pct), y + 40], radius=20, fill=WHITE)
-    y += 110
-
-    dl = timezone.localtime(campaign.deadline).strftime("%d %b %Y")
-    d.text((M, y), f"Closes {dl}", font=font(44), fill=LIGHT)
-
-    d.text((M, H - 120), share_url(campaign), font=font(34, bold=False), fill=WHITE)
-
-    buf = BytesIO()
-    img.save(buf, format="PNG")
-    return buf.getvalue()

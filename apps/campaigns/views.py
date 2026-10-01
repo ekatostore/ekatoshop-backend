@@ -4,6 +4,8 @@ Campaign admin API (staff, `campaigns` area) + public shop read API.
 Lifecycle changes go through guarded service actions, never raw status writes.
 The public shop serializer never exposes cost/supplier/FX/margin internals.
 """
+import re
+
 import django_filters
 from django.db import IntegrityError, transaction
 from django.db.models import Count, Exists, F, OuterRef, Q
@@ -351,6 +353,8 @@ class ShopCampaignFilter(django_filters.FilterSet):
         fields = ["category", "status"]
 
 
+SHOP_REF = re.compile(r"[A-Za-z0-9-]{3,32}")
+
 SHOP_ORDERING = ["deadline", "committed_units", "created_at"]
 
 
@@ -403,6 +407,24 @@ class ShopCampaignViewSet(viewsets.ReadOnlyModelViewSet):
     def buyers(self, request, pk=None):
         from . import shop
         return Response(shop.buyers(self.get_object()))
+
+    @extend_schema(tags=["Shop"], summary="Share flier (PNG) - the QR carries the sharer's ?ref= code",
+                   parameters=[OpenApiParameter("ref", OpenApiTypes.STR, OpenApiParameter.QUERY,
+                                                description="The sharer's referral code (A-Z, 0-9, -; 3-32).")],
+                   responses={(200, "image/png"): OpenApiTypes.BINARY})
+    @action(detail=True, methods=["get"])
+    def flier(self, request, pk=None):
+        """A visible campaign's share flier. Only a well-formed referral code goes
+        into the QR link; anything else is ignored (no arbitrary text in a flier)."""
+        campaign = self.get_object()
+        ref = (request.query_params.get("ref") or "").strip()
+        link = services.share_url(campaign)
+        if SHOP_REF.fullmatch(ref):
+            link = f"{link}?ref={ref.upper()}"
+        resp = HttpResponse(services.render_flier_png(campaign, link=link), content_type="image/png")
+        resp["Content-Disposition"] = f'inline; filename="ekatostore-{campaign.code}-flier.png"'
+        resp["Cache-Control"] = "public, max-age=300"
+        return resp
 
 
 @extend_schema_view(get=extend_schema(
