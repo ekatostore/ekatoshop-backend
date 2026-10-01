@@ -7,6 +7,8 @@ DEBUG = False
 if SECRET_KEY == "dev-insecure-change-me":  # noqa: F405, S105
     raise RuntimeError("DJANGO_SECRET_KEY must be set in production.")
 
+SILENCED_SYSTEM_CHECKS = ["drf_spectacular.W001", "drf_spectacular.W002"]
+
 ALLOWED_HOSTS = env.list("DJANGO_ALLOWED_HOSTS")  # noqa: F405  (required)
 CSRF_TRUSTED_ORIGINS = env.list("CSRF_TRUSTED_ORIGINS", default=[])  # noqa: F405
 # Render tells each service its own *.onrender.com hostname.

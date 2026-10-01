@@ -83,8 +83,10 @@ services:
       - key: CELERY_BROKER_URL
         fromService:
           { type: keyvalue, name: ekatostore-redis, property: connectionString }
+      # Set it yourself (50+ characters - Render's generated value is 44, which Django's
+      # deploy check rejects): python -c "import secrets; print(secrets.token_urlsafe(64))"
       - key: DJANGO_SECRET_KEY
-        generateValue: true
+        sync: false
       # --- Secrets: Render prompts for these on first apply ---
       - key: FIELD_ENCRYPTION_KEYS
         sync: false
