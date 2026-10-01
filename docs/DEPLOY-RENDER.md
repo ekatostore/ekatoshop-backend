@@ -2,14 +2,14 @@
 
 `render.yaml` (in the repo root) describes everything. Render creates it all from that file:
 
-| Resource | What it is |
-|---|---|
-| `ekatostore-db` | PostgreSQL 16 |
-| `ekatostore-redis` | Key Value (Redis): Celery's queue, the cache, rate limits |
-| `ekatostore-api` | The Django API (gunicorn). Runs migrations before each deploy goes live; Render checks `/health/` |
-| `ekatostore-worker` | Celery worker: notifications, refunds, emails, SMS |
-| `ekatostore-beat` | Celery beat: starts the scheduled jobs. **Always exactly one instance** |
-| `ekatostore-config` | Shared, non-secret settings |
+| Resource            | What it is                                                                                        |
+| ------------------- | ------------------------------------------------------------------------------------------------- |
+| `ekatostore-db`     | PostgreSQL 16                                                                                     |
+| `ekatostore-redis`  | Key Value (Redis): Celery's queue, the cache, rate limits                                         |
+| `ekatostore-api`    | The Django API (gunicorn). Runs migrations before each deploy goes live; Render checks `/health/` |
+| `ekatostore-worker` | Celery worker: notifications, refunds, emails, SMS                                                |
+| `ekatostore-beat`   | Celery beat: starts the scheduled jobs. **Always exactly one instance**                           |
+| `ekatostore-config` | Shared, non-secret settings                                                                       |
 
 All in **Frankfurt**, so the services talk over Render's private network. Plans are "starter"
 (paid): migrations before deploy and the Shell need paid instances, and free web services sleep.
@@ -29,18 +29,18 @@ Check Render's pricing page for current costs.
 
 3. Have these ready (Render asks for them once, on the API service):
 
-| Setting | Where it comes from |
-|---|---|
-| `FIELD_ENCRYPTION_KEYS` | The key you just generated |
-| `PAYSTACK_SECRET_KEY`, `PAYSTACK_PUBLIC_KEY` | Paystack dashboard → Settings → API Keys. Start with **test** keys |
-| `CLOUDINARY_CLOUD_NAME`, `CLOUDINARY_API_KEY`, `CLOUDINARY_API_SECRET` | Cloudinary dashboard |
-| `RESEND_API_KEY` | Resend → API Keys |
-| `RESEND_WEBHOOK_SECRET` | After step 5 (leave blank for now) |
-| `SAILUP_API_KEY` | Sailup → Developer Settings |
-| `SAILUP_WEBHOOK_SECRET` | After step 5 (leave blank for now) |
-| `TURNSTILE_SITE_KEY`, `TURNSTILE_SECRET_KEY` | Cloudflare → Turnstile → your widget (**real** keys, not test keys) |
-| `GOOGLE_OAUTH_CLIENT_IDS` | Google Cloud console → Credentials (comma-separated if several) |
-| `SENTRY_DSN` | Optional: sentry.io project settings. Blank = off |
+| Setting                                                                | Where it comes from                                                                                                                                                 |
+| ---------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `FIELD_ENCRYPTION_KEYS`                                                | The key you just generated                                                                                                                                          |
+| `PAYSTACK_SECRET_KEY`, `PAYSTACK_PUBLIC_KEY`                           | Paystack dashboard → Settings → API Keys. Start with **test** keys                                                                                                  |
+| `CLOUDINARY_CLOUD_NAME`, `CLOUDINARY_API_KEY`, `CLOUDINARY_API_SECRET` | Cloudinary dashboard                                                                                                                                                |
+| `RESEND_API_KEY`                                                       | Resend → API Keys                                                                                                                                                   |
+| `RESEND_WEBHOOK_SECRET`                                                | After step 5 (leave blank for now)                                                                                                                                  |
+| `SAILUP_API_KEY`                                                       | Sailup → Developer Settings                                                                                                                                         |
+| `SAILUP_WEBHOOK_SECRET`                                                | After step 5 (leave blank for now)                                                                                                                                  |
+| `TURNSTILE_SITE_KEY`, `TURNSTILE_SECRET_KEY`                           | Cloudflare → Turnstile → your widget (**real** keys, not test keys)                                                                                                 |
+| `GOOGLE_OAUTH_CLIENT_IDS`                                              | Google Cloud console → Credentials (comma-separated if several)                                                                                                     |
+| `SENTRY_DSN`                                                           | Optional: sentry.io project settings. Blank = off. To turn it on later, add it to **all three** services (`ekatostore-api`, `ekatostore-worker`, `ekatostore-beat`) |
 
 `DJANGO_SECRET_KEY` is generated by Render. Database and Redis addresses are wired automatically.
 
@@ -73,11 +73,11 @@ frontend is up, and invite the rest of the team from Ops.
 
 ## 5. Webhooks
 
-| Service | URL | Then |
-|---|---|---|
-| Paystack | `https://api.ekatostore.co/api/v1/webhooks/paystack/` | Paystack → Settings → API Keys & Webhooks |
-| Resend | `https://api.ekatostore.co/api/v1/notifications/webhooks/resend/` | Copy the signing secret into `RESEND_WEBHOOK_SECRET` |
-| Sailup | `https://api.ekatostore.co/api/v1/notifications/webhooks/sailup/` | Copy the secret (shown once) into `SAILUP_WEBHOOK_SECRET` |
+| Service  | URL                                                               | Then                                                      |
+| -------- | ----------------------------------------------------------------- | --------------------------------------------------------- |
+| Paystack | `https://api.ekatostore.co/api/v1/webhooks/paystack/`             | Paystack → Settings → API Keys & Webhooks                 |
+| Resend   | `https://api.ekatostore.co/api/v1/notifications/webhooks/resend/` | Copy the signing secret into `RESEND_WEBHOOK_SECRET`      |
+| Sailup   | `https://api.ekatostore.co/api/v1/notifications/webhooks/sailup/` | Copy the secret (shown once) into `SAILUP_WEBHOOK_SECRET` |
 
 Webhook secrets go on `ekatostore-api` only (only the API receives webhooks).
 

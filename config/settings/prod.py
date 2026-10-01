@@ -87,8 +87,9 @@ LOGGING = {
 }
 
 # --- Error tracking (optional): set SENTRY_DSN to turn it on ---------------------
-SENTRY_DSN = env("SENTRY_DSN", default="")  # noqa: F405
-if SENTRY_DSN:
+SENTRY_DSN = env("SENTRY_DSN", default="").strip()  # noqa: F405
+# Only a real DSN turns it on - a placeholder ("pending") must never stop the app booting.
+if SENTRY_DSN.startswith(("https://", "http://")):
     import sentry_sdk
     from sentry_sdk.integrations.celery import CeleryIntegration
     from sentry_sdk.integrations.django import DjangoIntegration

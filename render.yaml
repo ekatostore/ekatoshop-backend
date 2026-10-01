@@ -4,7 +4,10 @@
 #
 # Secrets are `sync: false` on the web service: Render asks for each one when the
 # Blueprint is first applied. The worker and beat copy them from the web service
-# (fromService ... envVarKey), so each secret is typed once. No YAML anchors:
+# (fromService ... envVarKey), so each secret is typed once.
+# Only REQUIRED secrets are copied this way: Render doesn't create a variable left
+# blank, and a copy of a missing variable fails the whole service. Optional ones
+# (SENTRY_DSN) are added to each service by hand when you turn them on. No YAML anchors:
 # Render's Blueprint sync doesn't support them, so the worker env is written out twice.
 
 databases:
@@ -13,7 +16,7 @@ databases:
     region: frankfurt
     databaseName: ekatostore
     user: ekatostore
-    postgresMajorVersion: "16"
+    postgresMajorVersion: '16'
 
 envVarGroups:
   - name: ekatostore-config
@@ -57,7 +60,7 @@ services:
     region: frankfurt
     # Celery's queue lives here: never evict keys to free memory.
     maxmemoryPolicy: noeviction
-    ipAllowList: []   # private network only
+    ipAllowList: [] # private network only
 
   - type: web
     name: ekatostore-api
@@ -71,13 +74,15 @@ services:
     envVars:
       - fromGroup: ekatostore-config
       - key: WEB_CONCURRENCY
-        value: "2"
+        value: '2'
       - key: DATABASE_URL
         fromDatabase: { name: ekatostore-db, property: connectionString }
       - key: CACHE_URL
-        fromService: { type: keyvalue, name: ekatostore-redis, property: connectionString }
+        fromService:
+          { type: keyvalue, name: ekatostore-redis, property: connectionString }
       - key: CELERY_BROKER_URL
-        fromService: { type: keyvalue, name: ekatostore-redis, property: connectionString }
+        fromService:
+          { type: keyvalue, name: ekatostore-redis, property: connectionString }
       - key: DJANGO_SECRET_KEY
         generateValue: true
       # --- Secrets: Render prompts for these on first apply ---
@@ -122,29 +127,38 @@ services:
       - key: DATABASE_URL
         fromDatabase: { name: ekatostore-db, property: connectionString }
       - key: CACHE_URL
-        fromService: { type: keyvalue, name: ekatostore-redis, property: connectionString }
+        fromService:
+          { type: keyvalue, name: ekatostore-redis, property: connectionString }
       - key: CELERY_BROKER_URL
-        fromService: { type: keyvalue, name: ekatostore-redis, property: connectionString }
+        fromService:
+          { type: keyvalue, name: ekatostore-redis, property: connectionString }
       - key: DJANGO_SECRET_KEY
-        fromService: { type: web, name: ekatostore-api, envVarKey: DJANGO_SECRET_KEY }
+        fromService:
+          { type: web, name: ekatostore-api, envVarKey: DJANGO_SECRET_KEY }
       - key: FIELD_ENCRYPTION_KEYS
-        fromService: { type: web, name: ekatostore-api, envVarKey: FIELD_ENCRYPTION_KEYS }
+        fromService:
+          { type: web, name: ekatostore-api, envVarKey: FIELD_ENCRYPTION_KEYS }
       - key: PAYSTACK_SECRET_KEY
-        fromService: { type: web, name: ekatostore-api, envVarKey: PAYSTACK_SECRET_KEY }
+        fromService:
+          { type: web, name: ekatostore-api, envVarKey: PAYSTACK_SECRET_KEY }
       - key: PAYSTACK_PUBLIC_KEY
-        fromService: { type: web, name: ekatostore-api, envVarKey: PAYSTACK_PUBLIC_KEY }
+        fromService:
+          { type: web, name: ekatostore-api, envVarKey: PAYSTACK_PUBLIC_KEY }
       - key: CLOUDINARY_CLOUD_NAME
-        fromService: { type: web, name: ekatostore-api, envVarKey: CLOUDINARY_CLOUD_NAME }
+        fromService:
+          { type: web, name: ekatostore-api, envVarKey: CLOUDINARY_CLOUD_NAME }
       - key: CLOUDINARY_API_KEY
-        fromService: { type: web, name: ekatostore-api, envVarKey: CLOUDINARY_API_KEY }
+        fromService:
+          { type: web, name: ekatostore-api, envVarKey: CLOUDINARY_API_KEY }
       - key: CLOUDINARY_API_SECRET
-        fromService: { type: web, name: ekatostore-api, envVarKey: CLOUDINARY_API_SECRET }
+        fromService:
+          { type: web, name: ekatostore-api, envVarKey: CLOUDINARY_API_SECRET }
       - key: RESEND_API_KEY
-        fromService: { type: web, name: ekatostore-api, envVarKey: RESEND_API_KEY }
+        fromService:
+          { type: web, name: ekatostore-api, envVarKey: RESEND_API_KEY }
       - key: SAILUP_API_KEY
-        fromService: { type: web, name: ekatostore-api, envVarKey: SAILUP_API_KEY }
-      - key: SENTRY_DSN
-        fromService: { type: web, name: ekatostore-api, envVarKey: SENTRY_DSN }
+        fromService:
+          { type: web, name: ekatostore-api, envVarKey: SAILUP_API_KEY }
 
   # Exactly ONE beat: it schedules the periodic jobs; two would run each job twice.
   - type: worker
@@ -159,26 +173,35 @@ services:
       - key: DATABASE_URL
         fromDatabase: { name: ekatostore-db, property: connectionString }
       - key: CACHE_URL
-        fromService: { type: keyvalue, name: ekatostore-redis, property: connectionString }
+        fromService:
+          { type: keyvalue, name: ekatostore-redis, property: connectionString }
       - key: CELERY_BROKER_URL
-        fromService: { type: keyvalue, name: ekatostore-redis, property: connectionString }
+        fromService:
+          { type: keyvalue, name: ekatostore-redis, property: connectionString }
       - key: DJANGO_SECRET_KEY
-        fromService: { type: web, name: ekatostore-api, envVarKey: DJANGO_SECRET_KEY }
+        fromService:
+          { type: web, name: ekatostore-api, envVarKey: DJANGO_SECRET_KEY }
       - key: FIELD_ENCRYPTION_KEYS
-        fromService: { type: web, name: ekatostore-api, envVarKey: FIELD_ENCRYPTION_KEYS }
+        fromService:
+          { type: web, name: ekatostore-api, envVarKey: FIELD_ENCRYPTION_KEYS }
       - key: PAYSTACK_SECRET_KEY
-        fromService: { type: web, name: ekatostore-api, envVarKey: PAYSTACK_SECRET_KEY }
+        fromService:
+          { type: web, name: ekatostore-api, envVarKey: PAYSTACK_SECRET_KEY }
       - key: PAYSTACK_PUBLIC_KEY
-        fromService: { type: web, name: ekatostore-api, envVarKey: PAYSTACK_PUBLIC_KEY }
+        fromService:
+          { type: web, name: ekatostore-api, envVarKey: PAYSTACK_PUBLIC_KEY }
       - key: CLOUDINARY_CLOUD_NAME
-        fromService: { type: web, name: ekatostore-api, envVarKey: CLOUDINARY_CLOUD_NAME }
+        fromService:
+          { type: web, name: ekatostore-api, envVarKey: CLOUDINARY_CLOUD_NAME }
       - key: CLOUDINARY_API_KEY
-        fromService: { type: web, name: ekatostore-api, envVarKey: CLOUDINARY_API_KEY }
+        fromService:
+          { type: web, name: ekatostore-api, envVarKey: CLOUDINARY_API_KEY }
       - key: CLOUDINARY_API_SECRET
-        fromService: { type: web, name: ekatostore-api, envVarKey: CLOUDINARY_API_SECRET }
+        fromService:
+          { type: web, name: ekatostore-api, envVarKey: CLOUDINARY_API_SECRET }
       - key: RESEND_API_KEY
-        fromService: { type: web, name: ekatostore-api, envVarKey: RESEND_API_KEY }
+        fromService:
+          { type: web, name: ekatostore-api, envVarKey: RESEND_API_KEY }
       - key: SAILUP_API_KEY
-        fromService: { type: web, name: ekatostore-api, envVarKey: SAILUP_API_KEY }
-      - key: SENTRY_DSN
-        fromService: { type: web, name: ekatostore-api, envVarKey: SENTRY_DSN }
+        fromService:
+          { type: web, name: ekatostore-api, envVarKey: SAILUP_API_KEY }
