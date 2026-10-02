@@ -35,6 +35,7 @@ DJANGO_APPS = [
 ]
 THIRD_PARTY_APPS = [
     "rest_framework",
+    "django_celery_beat",   # beat keeps its run history in Postgres (survives deploys)
     "corsheaders",
     "drf_spectacular",
     "django_filters",
@@ -288,6 +289,9 @@ REFUND_RETRY_HOURS = 24
 REFUND_ESCALATE_DAYS_BEFORE_DUE = 1
 
 # --- Celery beat schedule (Phase 7) --------------------------------------
+# The schedule's "last run" lives in the database, not a file: a deploy starts on
+# a fresh disk, and with a file every daily job ran again on each deploy.
+CELERY_BEAT_SCHEDULER = "django_celery_beat.schedulers:DatabaseScheduler"
 CELERY_BEAT_SCHEDULE = {
     "daily-refund-batch": {
         "task": "apps.finance.tasks.daily_refund_batch",

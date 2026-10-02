@@ -36,3 +36,6 @@ REST_FRAMEWORK["DEFAULT_THROTTLE_RATES"] = {
 
 # Axes off in tests (RBAC/negative tests perform many intentional bad logins).
 AXES_ENABLED = False
+
+# Tests may run a scheduled job twice in a row; the deploy-overlap lock isn't under test there.
+SCHEDULED_TASK_LOCKS = False
