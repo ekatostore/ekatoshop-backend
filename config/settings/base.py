@@ -208,8 +208,10 @@ SPECTACULAR_SETTINGS = {
         # kinds
         "SupplierPaymentKindEnum": "apps.fulfillment.enums.SupplierPaymentKind",
         "ProductMediaKindEnum": ["image", "doc"],
-        # Sets added since (drf-spectacular told them apart by values AND labels, so a
-        # plain ["en", "tw"] list and the labelled Language enum are separate sets).
+        # Sets added since. Overrides are matched by VALUES (labels ignored), so a value
+        # list may appear only once: CommsChannelEnum and LanguageEnum also cover the
+        # plain ["sms", "push", "whatsapp", "email"] and ["en", "tw"] lists. Lists of the
+        # same codes are kept in the same order so one name covers them, however compared.
         # method
         "CheckoutMethodEnum": ["card", "momo", "saved_card", "transfer"],
         "StaffPaymentMethodEnum": ["momo", "cash", "payment_link"],
@@ -221,18 +223,13 @@ SPECTACULAR_SETTINGS = {
         "PayoutProviderEnum": ["paystack", "mtn_momo", "telecel_cash", "at_money"],
         # channel
         "PaystackChannelEnum": ["mobile_money", "bank", "card_hosted"],
-        "ContactChannelCodeEnum": ["sms", "push", "whatsapp", "email"],
-        "TestSendChannelEnum": ["sms", "whatsapp", "email"],
-        "BuyerMessageChannelEnum": ["whatsapp", "sms", "email", "push"],
-        "NudgeChannelEnum": ["whatsapp", "sms", "email"],
-        "NudgeChannelsEnum": ["whatsapp", "push", "sms", "email"],
+        "MessageChannelEnum": ["sms", "whatsapp", "email"],   # template test sends, campaign nudge tests
         "CodeChannelEnum": ["sms", "email"],
         # mode
         "ShipModeEnum": "apps.fulfillment.enums.ShipMode",
         "ChannelSendModeEnum": [("all", "All messages"), ("receipts_only", "Receipts only")],
         # language
         "LanguageEnum": "apps.accounts.enums.Language",
-        "LanguageCodeEnum": ["en", "tw"],
         # resolution
         "RefundResolutionEnum": "apps.finance.enums.RefundResolution",
         "ReconResolutionEnum": ["timing", "fee", "manual_payment", "duplicate", "write_off", "investigating", "other"],

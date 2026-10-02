@@ -340,7 +340,7 @@ class CampaignStatsResponse(serializers.Serializer):
 class NudgeRequestSerializer(serializers.Serializer):
     template = serializers.CharField(default="campaign_nudge")
     channels = serializers.ListField(
-        child=serializers.ChoiceField(choices=["whatsapp", "push", "sms", "email"]),
+        child=serializers.ChoiceField(choices=["sms", "push", "whatsapp", "email"]),   # same order as CommsChannelEnum
         allow_empty=False)
     audience = serializers.ChoiceField(
         choices=["participants", "saved", "category_list"], default="participants")
@@ -359,7 +359,7 @@ class NudgeResponse(serializers.Serializer):
 
 
 class NudgeTestSerializer(serializers.Serializer):
-    channel = serializers.ChoiceField(choices=["whatsapp", "sms", "email"])
+    channel = serializers.ChoiceField(choices=["sms", "whatsapp", "email"])   # same order as MessageChannelEnum
     body = serializers.CharField(required=False, allow_blank=True, default="",
                                  max_length=1000)
 

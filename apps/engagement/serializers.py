@@ -319,7 +319,7 @@ class CustomerDetailSerializer(CustomerListSerializer):
 
 
 class MessageBuyerSerializer(serializers.Serializer):
-    channel = serializers.ChoiceField(choices=["whatsapp", "sms", "email", "push"])
+    channel = serializers.ChoiceField(choices=["sms", "push", "whatsapp", "email"])   # same order as CommsChannelEnum
     body = serializers.CharField(max_length=2000)
     subject = serializers.CharField(required=False, allow_blank=True, default="",
                                     max_length=160, help_text="Email only.")
