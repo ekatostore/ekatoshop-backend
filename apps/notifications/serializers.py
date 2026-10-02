@@ -10,9 +10,31 @@ from .models import (
 
 
 class NotificationChannelConfigSerializer(serializers.ModelSerializer):
+    connected = serializers.SerializerMethodField(
+        help_text="A real provider is set up for this channel (only connected channels can be switched on).")
+
     class Meta:
         model = NotificationChannelConfig
-        fields = ["id", "channel", "provider", "cost", "is_active", "mode", "use_for"]
+        fields = ["id", "channel", "provider", "cost", "is_active", "mode", "use_for", "connected"]
+
+    def get_connected(self, obj) -> bool:
+        from . import providers
+        return providers.is_connected(obj.channel)
+
+    def validate(self, attrs):
+        from . import providers
+        channel = attrs.get("channel") or getattr(self.instance, "channel", None)
+        # Only switching ON is refused (or creating it on); editing other fields and
+        # switching off always work.
+        if self.instance is not None:
+            switching_on = attrs.get("is_active") is True and not self.instance.is_active
+        else:
+            switching_on = attrs.get("is_active", True)
+        if switching_on and channel and not providers.is_connected(channel) and not providers.stubs_allowed():
+            label = providers.CHANNEL_LABEL.get(channel, channel)
+            raise serializers.ValidationError({"is_active": [
+                f"{label} has no provider set up yet, so it can't be switched on - its messages would never be delivered."]})
+        return attrs
 
 
 class TemplateTranslationSerializer(serializers.ModelSerializer):

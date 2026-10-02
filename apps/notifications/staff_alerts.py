@@ -29,6 +29,7 @@ KINDS = {
     "new_sign_in": ("", False),
     "sms_ceiling": ("settings_admin", False),
     "sms_provider": ("settings_admin", False),
+    "channel_not_connected": ("settings_admin", False),
     "product_demand": ("campaigns", False),
     "support_message": ("messaging", False),
     "mentioned": ("", False),

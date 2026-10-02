@@ -110,3 +110,6 @@ if SENTRY_DSN.startswith(("https://", "http://")):
         traces_sample_rate=env.float("SENTRY_TRACES_SAMPLE_RATE", default=0.0),  # noqa: F405
         send_default_pii=False,   # customers' phone numbers and emails stay out of Sentry
     )
+
+# Never pretend a message was sent: channels without a provider fail instead.
+NOTIFICATIONS_ALLOW_STUBS = False

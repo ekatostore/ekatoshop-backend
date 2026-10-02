@@ -82,6 +82,19 @@ class JournalLineViewSet(_FinanceReadViewSet):
     serializer_class = JournalLineSerializer
     filterset_class = JournalLineFilter
     ordering_fields = ["posted_at"]
+    # Newest first. Every line of a journal entry shares its posted_at, so
+    # posted_at alone leaves their order open - and paginating an open order can
+    # skip or repeat lines between pages.
+    ordering = ["-posted_at", "-journal_entry__entry_no", "id"]
+    TIE_BREAKERS = ("-journal_entry__entry_no", "id")
+
+    def filter_queryset(self, queryset):
+        """Whatever order was asked for (?ordering=posted_at ...), finish with the
+        tie-breakers so every page is stable."""
+        qs = super().filter_queryset(queryset)
+        order = list(qs.query.order_by) or ["-posted_at"]
+        taken = {f.lstrip("-") for f in order}
+        return qs.order_by(*order, *[f for f in self.TIE_BREAKERS if f.lstrip("-") not in taken])
 
 
 

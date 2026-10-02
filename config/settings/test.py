@@ -39,3 +39,6 @@ AXES_ENABLED = False
 
 # Tests may run a scheduled job twice in a row; the deploy-overlap lock isn't under test there.
 SCHEDULED_TASK_LOCKS = False
+
+# Tests send through the log-only stubs (no provider keys); the not-connected path is tested explicitly.
+NOTIFICATIONS_ALLOW_STUBS = True

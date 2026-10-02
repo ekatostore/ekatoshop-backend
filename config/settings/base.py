@@ -287,6 +287,12 @@ EMAIL_BACKEND = env(
 )
 DEFAULT_FROM_EMAIL = env("DEFAULT_FROM_EMAIL", default="Ekatostore <no-reply@ekatostore.co>")
 
+# ---- Notification channels ----
+# A channel without a provider (WhatsApp, push - or email/SMS with no API key)
+# fails its messages ("not connected") and can't be switched on. Development
+# can instead log them, to work without real keys. Never on in production.
+NOTIFICATIONS_ALLOW_STUBS = env.bool("NOTIFICATIONS_ALLOW_STUBS", default=DEBUG)
+
 # ---- SMS (Sailup) ----
 # With SAILUP_API_KEY set, every SMS (sign-in codes, staff 2-step codes, notifications)
 # goes through Sailup; without it, texts are only logged. The sender ID must be the

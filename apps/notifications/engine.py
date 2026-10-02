@@ -247,6 +247,20 @@ REGISTRY = {
 RECEIPT_TOPICS = {"refund.queued", "refund.completed", "refund.store_credit", "refund.failed"}
 
 
+def _alert_not_connected(channel):
+    """Tell settings admins (once per channel per day) that messages are failing on
+    a switched-on channel with no provider - e.g. a missing API key."""
+    from apps.notifications import staff_alerts
+    label = providers.CHANNEL_LABEL.get(channel, channel)
+    staff_alerts.safe(
+        staff_alerts.emit, "channel_not_connected",
+        title=f"{label} messages aren't being delivered",
+        body=f"{label} is switched on but has no provider set up, so its messages are marked failed. "
+             "Connect the provider, or switch the channel off in Settings -> Channel providers.",
+        tone="bad", dedupe_key=f"channel_not_connected:{channel}:{timezone.localdate().isoformat()}",
+    )
+
+
 def _active_channels():
     return {c.channel: c for c in NotificationChannelConfig.objects.filter(is_active=True)}
 
@@ -325,9 +339,14 @@ def process_event(event):
             cfg = active[channel]
             notif.segments = seg
             notif.cost = (seg * sms_cost) if channel == Channel.SMS else cfg.cost
-            ok, pid = providers.send(channel, to=_to_address(customer, channel),
-                                     subject=subject, body=body, idempotency_key=f"notif-{notif.id}",
-                                     tags={"topic": getattr(event, "topic", "") or "event"})
+            try:
+                ok, pid = providers.send(channel, to=_to_address(customer, channel),
+                                         subject=subject, body=body, idempotency_key=f"notif-{notif.id}",
+                                         tags={"topic": getattr(event, "topic", "") or "event"})
+            except providers.NotConnected as exc:
+                ok, pid = False, ""
+                notif.error = str(exc)[:255]
+                _alert_not_connected(channel)
             notif.provider_message_id = pid
             notif.status = NotificationStatus.SENT if ok else NotificationStatus.FAILED
             notif.sent_at = timezone.now() if ok else None
@@ -389,6 +408,10 @@ def send_queued(limit=200):
             try:
                 ok, pid = providers.send(notif.channel, to=to, subject=notif.subject,
                                          body=notif.body, idempotency_key=f"notif-{notif.id}")
+            except providers.NotConnected as exc:    # expected while a channel has no provider: no traceback
+                ok, pid = False, ""
+                notif.error = str(exc)[:255]
+                _alert_not_connected(notif.channel)
             except Exception as exc:  # noqa: BLE001 - one bad row must not stop the batch
                 logger.exception("Sending notification %s failed", notif.id)
                 ok, pid = False, ""

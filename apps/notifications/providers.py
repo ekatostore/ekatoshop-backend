@@ -1,8 +1,10 @@
 """
 Provider adapters. Email goes through Resend when RESEND_API_KEY is set
 (apps/common/resend.py), SMS through Sailup when SAILUP_API_KEY is set
-(apps/common/sailup.py); WhatsApp (Meta) and push (Firebase) are still logged
-only. Each returns (ok, provider_message_id).
+(apps/common/sailup.py). WhatsApp (Meta) and push (Firebase) have no provider
+yet: a send on a channel without one raises NotConnected (logged only when
+NOTIFICATIONS_ALLOW_STUBS is on - development and tests). Each returns
+(ok, provider_message_id).
 """
 import logging
 
@@ -11,6 +13,34 @@ from apps.common.email_render import html_from_text
 from apps.common.mailer import footer_for
 
 logger = logging.getLogger("ekatostore.notifications")
+
+
+CHANNEL_LABEL = {"email": "Email", "sms": "SMS", "whatsapp": "WhatsApp", "push": "Push"}
+
+
+class NotConnected(Exception):
+    """The channel has no provider set up, so nothing would actually be delivered."""
+
+
+def is_connected(channel) -> bool:
+    """Is a real provider configured for this channel right now? Email needs Resend,
+    SMS needs Sailup; WhatsApp and push have no provider yet."""
+    if channel == "email":
+        return resend.configured()
+    if channel == "sms":
+        from apps.common import sailup
+        return sailup.configured()
+    return False
+
+
+def stubs_allowed() -> bool:
+    """Development and tests log unconnected sends instead of failing them; production never does."""
+    from django.conf import settings
+    return bool(getattr(settings, "NOTIFICATIONS_ALLOW_STUBS", False))
+
+
+def not_connected_reason(channel) -> str:
+    return f"not connected: {CHANNEL_LABEL.get(channel, channel)} has no provider set up"
 
 
 def send(channel, *, to, subject, body, idempotency_key=None, tags=None):
@@ -39,5 +69,9 @@ def send(channel, *, to, subject, body, idempotency_key=None, tags=None):
             if res.get("status") == "pending_balance":
                 report_sms_problem(None, pending_balance=True)   # queued; goes out once topped up
             return True, res.get("id", "")
+    # No provider for this channel. Never report a message as sent when nothing
+    # went anywhere - except in development/tests, which only log it.
+    if not stubs_allowed():
+        raise NotConnected(not_connected_reason(channel))
     logger.info("NOTIFY[%s] -> %s | %s", channel, to, body[:100])
     return True, f"stub-{channel}"
