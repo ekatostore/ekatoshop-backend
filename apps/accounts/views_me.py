@@ -5,6 +5,7 @@ from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 from django.contrib.auth.password_validation import validate_password
 from django.core.exceptions import ValidationError as DjangoValidationError
 from django.utils import timezone
+from drf_spectacular.types import OpenApiTypes
 from drf_spectacular.utils import extend_schema
 from rest_framework import serializers
 from rest_framework.exceptions import ValidationError
@@ -134,11 +135,11 @@ class _Base(APIView):
 
 
 class MyAccountView(_Base):
-    @extend_schema(tags=["My account"], summary="My profile & security")
+    @extend_schema(tags=["My account"], summary="My profile & security", responses=OpenApiTypes.OBJECT)
     def get(self, request):
         return Response(_account(request.user, request))
 
-    @extend_schema(tags=["My account"], summary="Update my profile", request=_AccountIn)
+    @extend_schema(tags=["My account"], summary="Update my profile", request=_AccountIn, responses=OpenApiTypes.OBJECT)
     def patch(self, request):
         ser = _AccountIn(data=request.data, partial=True)
         ser.is_valid(raise_exception=True)
@@ -174,7 +175,7 @@ class ConfirmEmailView(APIView):
     authentication_classes = []
     permission_classes = [AllowAny]
 
-    @extend_schema(tags=["My account"], summary="Confirm an email change (link token)")
+    @extend_schema(tags=["My account"], summary="Confirm an email change (link token)", responses=OpenApiTypes.OBJECT, request=OpenApiTypes.OBJECT)
     def post(self, request):
         data = services.read_signed_token(str(request.data.get("token", "")), salt=EMAIL_SALT,
                                           max_age=24 * 3600)
@@ -198,7 +199,7 @@ class _PasswordIn(serializers.Serializer):
 
 
 class ChangePasswordView(_Base):
-    @extend_schema(tags=["My account"], summary="Change my password", request=_PasswordIn)
+    @extend_schema(tags=["My account"], summary="Change my password", request=_PasswordIn, responses=OpenApiTypes.OBJECT)
     def post(self, request):
         ser = _PasswordIn(data=request.data)
         ser.is_valid(raise_exception=True)
@@ -227,7 +228,7 @@ class ChangePasswordView(_Base):
 
 class BackupCodesView(_Base):
     @extend_schema(tags=["My account"], summary="New backup codes (old ones stop working)",
-                   request=None)
+                   request=None, responses=OpenApiTypes.OBJECT)
     def post(self, request):
         codes = services.generate_backup_codes(request.user, BACKUP_CODES_TOTAL)
         return Response({"codes": codes})
@@ -242,7 +243,7 @@ class TwoFactorMethodView(_Base):
     @extend_schema(tags=["My account"], summary="Switch 2FA method",
                    description="authenticator: returns {secret, otpauth_url}; confirm with "
                                "ops/me/2fa/verify/. sms: switches at once (needs a 2FA phone).",
-                   request=_MethodIn)
+                   request=_MethodIn, responses=OpenApiTypes.OBJECT)
     def post(self, request):
         ser = _MethodIn(data=request.data)
         ser.is_valid(raise_exception=True)
@@ -265,7 +266,7 @@ class TwoFactorMethodView(_Base):
 
 
 class TwoFactorVerifyView(_Base):
-    @extend_schema(tags=["My account"], summary="Confirm the authenticator app")
+    @extend_schema(tags=["My account"], summary="Confirm the authenticator app", responses=OpenApiTypes.OBJECT, request=OpenApiTypes.OBJECT)
     def post(self, request):
         me = request.user
         if not me.totp_pending_secret:
@@ -283,11 +284,11 @@ class TwoFactorVerifyView(_Base):
 
 
 class MyNotificationsView(_Base):
-    @extend_schema(tags=["My account"], summary="My alert routing")
+    @extend_schema(tags=["My account"], summary="My alert routing", responses=OpenApiTypes.OBJECT)
     def get(self, request):
         return Response(effective_prefs(request.user))
 
-    @extend_schema(tags=["My account"], summary="Save my alert routing")
+    @extend_schema(tags=["My account"], summary="Save my alert routing", responses=OpenApiTypes.OBJECT, request=OpenApiTypes.OBJECT)
     def put(self, request):
         d = request.data if isinstance(request.data, dict) else {}
         allowed = set(_visible_alerts(request.user))
@@ -320,7 +321,7 @@ class MyNotificationsView(_Base):
 
 
 class LoginHistoryView(_Base):
-    @extend_schema(tags=["My account"], summary="My sign-in history")
+    @extend_schema(tags=["My account"], summary="My sign-in history", responses=OpenApiTypes.OBJECT)
     def get(self, request):
         try:
             days = max(1, min(365, int(request.query_params.get("days", 30))))

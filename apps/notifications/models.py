@@ -18,7 +18,7 @@ from . import enums
 
 class NotificationChannelConfig(TimeStampedUUIDModel):
     channel = models.CharField(max_length=10, choices=enums.Channel.choices, unique=True)
-    provider = models.CharField(max_length=40, blank=True)      # Hubtel/Resend/Meta/Firebase
+    provider = models.CharField(max_length=40, blank=True)      # Sailup/Resend/Meta/Firebase
     cost = models.DecimalField(max_digits=8, decimal_places=4, default=0)  # per SMS segment / msg
     is_active = models.BooleanField(default=True)
     mode = models.CharField(max_length=16, default="all",

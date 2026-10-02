@@ -5,6 +5,7 @@ import secrets
 from django.db.models import Max
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
+from drf_spectacular.types import OpenApiTypes
 from drf_spectacular.utils import extend_schema
 from rest_framework import serializers
 from rest_framework.exceptions import PermissionDenied, ValidationError
@@ -37,7 +38,7 @@ class StaffUsersView(APIView):
     authentication_classes = [StaffTokenAuthentication]
     permission_classes = [IsStaff]
 
-    @extend_schema(tags=["Auth · Staff"], summary="Staff users (incl. pending invites)")
+    @extend_schema(tags=["Auth · Staff"], summary="Staff users (incl. pending invites)", responses=OpenApiTypes.OBJECT)
     def get(self, request):
         _require(request.user, "view")
         last = dict(StaffSession.objects.values("staff").annotate(t=Max("last_active_at"))
@@ -69,7 +70,7 @@ class StaffUserRoleView(APIView):
     permission_classes = [IsStaff]
 
     @extend_schema(tags=["Auth · Staff"], summary="Change a staff member's role",
-                   request=_RoleIn)
+                   request=_RoleIn, responses=OpenApiTypes.OBJECT)
     def post(self, request, staff_id):
         _require(request.user, "edit")
         user = get_object_or_404(StaffUser, id=staff_id)
@@ -96,7 +97,7 @@ class StaffUserStatusView(APIView):
     action_name = "suspend"
 
     @extend_schema(tags=["Auth · Staff"], summary="Suspend / reactivate a staff member",
-                   request=None)
+                   request=None, responses=OpenApiTypes.OBJECT)
     def post(self, request, staff_id):
         _require(request.user, "edit")
         user = get_object_or_404(StaffUser, id=staff_id)
@@ -125,7 +126,7 @@ class InviteResendView(APIView):
     permission_classes = [IsStaff]
 
     @extend_schema(tags=["Auth · Staff"], summary="Resend an invite (new link, 72 h)",
-                   request=None)
+                   request=None, responses=OpenApiTypes.OBJECT)
     def post(self, request, invite_id):
         _require(request.user, "create")
         inv = get_object_or_404(StaffInvitation, id=invite_id)
@@ -145,7 +146,7 @@ class InviteResendView(APIView):
                ref=inv.email)
         return Response({"id": str(inv.id), "status": inv.status, "expires_at": inv.expires_at})
 
-    @extend_schema(tags=["Auth · Staff"], summary="Cancel an invite")
+    @extend_schema(tags=["Auth · Staff"], summary="Cancel an invite", responses=OpenApiTypes.OBJECT)
     def delete(self, request, invite_id):
         _require(request.user, "edit")
         inv = get_object_or_404(StaffInvitation, id=invite_id)
@@ -172,7 +173,7 @@ class StaffUserSessionsView(APIView):
     authentication_classes = [StaffTokenAuthentication]
     permission_classes = [IsStaff]
 
-    @extend_schema(tags=["Auth · Staff"], summary="A staff member's active sessions")
+    @extend_schema(tags=["Auth · Staff"], summary="A staff member's active sessions", responses=OpenApiTypes.OBJECT)
     def get(self, request, staff_id):
         from .views_auth import _session_payload
         _require(request.user, "view")
@@ -183,7 +184,7 @@ class StaffUserSessionsView(APIView):
         return Response(_session_payload(active, getattr(request, "auth_session", None)))
 
     @extend_schema(tags=["Auth · Staff"], summary="Sign a staff member out everywhere",
-                   request=None)
+                   request=None, responses=OpenApiTypes.OBJECT)
     def post(self, request, staff_id):
         _require(request.user, "edit")
         user = get_object_or_404(StaffUser, id=staff_id)
@@ -202,7 +203,7 @@ class StaffUserSessionDetailView(APIView):
     authentication_classes = [StaffTokenAuthentication]
     permission_classes = [IsStaff]
 
-    @extend_schema(tags=["Auth · Staff"], summary="Terminate one of a staff member's sessions")
+    @extend_schema(tags=["Auth · Staff"], summary="Terminate one of a staff member's sessions", responses=OpenApiTypes.OBJECT)
     def delete(self, request, staff_id, session_id):
         _require(request.user, "edit")
         user = get_object_or_404(StaffUser, id=staff_id)

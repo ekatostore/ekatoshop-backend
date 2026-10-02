@@ -533,7 +533,7 @@ class QuoteView(APIView):
     authentication_classes = [CustomerTokenAuthentication]
     permission_classes = [AllowAny]
 
-    @extend_schema(tags=["Shop · Orders"], summary="Price quote", request=QuoteSerializer)
+    @extend_schema(tags=["Shop · Orders"], summary="Price quote", request=QuoteSerializer, responses=OpenApiTypes.OBJECT)
     def post(self, request):
         from apps.accounts.models import Customer
         from apps.campaigns.models import Campaign
@@ -561,7 +561,7 @@ class ShopPaymentView(APIView):
     authentication_classes = [CustomerTokenAuthentication]
     permission_classes = [IsCustomer]
 
-    @extend_schema(tags=["Shop · Orders"], summary="Payment attempt status")
+    @extend_schema(tags=["Shop · Orders"], summary="Payment attempt status", responses=OpenApiTypes.OBJECT)
     def get(self, request, reference):
         from . import payments as pay_flow
         payment = get_object_or_404(Payment.objects.select_related("order"),
@@ -574,7 +574,7 @@ class ShopPaymentOtpView(APIView):
     authentication_classes = [CustomerTokenAuthentication]
     permission_classes = [IsCustomer]
 
-    @extend_schema(tags=["Shop · Orders"], summary="Submit a MoMo OTP")
+    @extend_schema(tags=["Shop · Orders"], summary="Submit a MoMo OTP", responses=OpenApiTypes.OBJECT, request=OpenApiTypes.OBJECT)
     def post(self, request, reference):
         from . import paystack as ps
         from . import payments as pay_flow
@@ -600,12 +600,12 @@ class SavedCardView(APIView):
     authentication_classes = [CustomerTokenAuthentication]
     permission_classes = [IsCustomer]
 
-    @extend_schema(tags=["Shop · Orders"], summary="My saved payment methods")
+    @extend_schema(tags=["Shop · Orders"], summary="My saved payment methods", responses=OpenApiTypes.OBJECT)
     def get(self, request, card_id=None):
         from . import methods
         return Response(methods.list_methods(request.user))
 
-    @extend_schema(tags=["Shop · Orders"], summary="Make a method the default")
+    @extend_schema(tags=["Shop · Orders"], summary="Make a method the default", responses=OpenApiTypes.OBJECT, request=OpenApiTypes.OBJECT)
     def patch(self, request, card_id=None):
         from . import methods
         obj = methods.find(request.user, card_id)
@@ -615,7 +615,7 @@ class SavedCardView(APIView):
             methods.set_default(request.user, obj)
         return Response(methods.list_methods(request.user))
 
-    @extend_schema(tags=["Shop · Orders"], summary="Remove a saved method")
+    @extend_schema(tags=["Shop · Orders"], summary="Remove a saved method", responses=OpenApiTypes.OBJECT)
     def delete(self, request, card_id=None):
         from . import methods
         obj = methods.find(request.user, card_id)
@@ -635,7 +635,7 @@ class AddMomoView(APIView):
         from apps.common.throttles import ScopedRateThrottle
         return [ScopedRateThrottle()]
 
-    @extend_schema(tags=["Shop · Orders"], summary="Add a MoMo wallet (₵1 prompt, refunded)")
+    @extend_schema(tags=["Shop · Orders"], summary="Add a MoMo wallet (₵1 prompt, refunded)", responses=OpenApiTypes.OBJECT, request=OpenApiTypes.OBJECT)
     def post(self, request):
         from . import methods
         phone = str((request.data or {}).get("phone", "")).strip()
@@ -651,7 +651,7 @@ class AddCardView(APIView):
     permission_classes = [IsCustomer]
 
     @extend_schema(tags=["Shop · Orders"], summary="Add a card (₵1 authorisation, refunded)",
-                   request=None)
+                   request=None, responses=OpenApiTypes.OBJECT)
     def post(self, request):
         from . import methods
         return Response(methods.verification_payload(methods.start_card(request.user)),
@@ -663,14 +663,14 @@ class MethodVerificationView(APIView):
     authentication_classes = [CustomerTokenAuthentication]
     permission_classes = [IsCustomer]
 
-    @extend_schema(tags=["Shop · Orders"], summary="Poll a method verification")
+    @extend_schema(tags=["Shop · Orders"], summary="Poll a method verification", responses=OpenApiTypes.OBJECT)
     def get(self, request, reference):
         from . import methods
         from .models import MethodVerification
         v = get_object_or_404(MethodVerification, reference=reference, customer=request.user)
         return Response(methods.verification_payload(methods.refresh(v)))
 
-    @extend_schema(tags=["Shop · Orders"], summary="Submit the MoMo OTP for a verification")
+    @extend_schema(tags=["Shop · Orders"], summary="Submit the MoMo OTP for a verification", responses=OpenApiTypes.OBJECT, request=OpenApiTypes.OBJECT)
     def post(self, request, reference):
         from . import methods
         from . import paystack as ps

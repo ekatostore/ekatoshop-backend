@@ -129,7 +129,7 @@ class PricingView(APIView):
     authentication_classes = [StaffTokenAuthentication]
     permission_classes = [IsStaff]
 
-    @extend_schema(tags=["Notifications"], summary="Message pricing")
+    @extend_schema(tags=["Notifications"], summary="Message pricing", responses=OpenApiTypes.OBJECT)
     def get(self, request):
         from rest_framework.exceptions import PermissionDenied
 
@@ -215,7 +215,7 @@ class CustomerFeedReadView(APIView):
     authentication_classes = [CustomerTokenAuthentication]
     permission_classes = [IsCustomer]
 
-    @extend_schema(tags=["Shop · Account"], summary="Mark one notification read", request=None)
+    @extend_schema(tags=["Shop · Account"], summary="Mark one notification read", request=None, responses=OpenApiTypes.OBJECT)
     def post(self, request, item_id):
         from django.shortcuts import get_object_or_404
         from django.utils import timezone
@@ -235,12 +235,12 @@ class NotificationPrefsView(APIView):
     authentication_classes = [CustomerTokenAuthentication]
     permission_classes = [IsCustomer]
 
-    @extend_schema(tags=["Shop · Account"], summary="My notification preferences")
+    @extend_schema(tags=["Shop · Account"], summary="My notification preferences", responses=OpenApiTypes.OBJECT)
     def get(self, request):
         from .feed import prefs
         return Response(prefs(request.user))
 
-    @extend_schema(tags=["Shop · Account"], summary="Update my notification preferences")
+    @extend_schema(tags=["Shop · Account"], summary="Update my notification preferences", responses=OpenApiTypes.OBJECT, request=OpenApiTypes.OBJECT)
     def patch(self, request):
         from django.utils import timezone
 
@@ -309,7 +309,7 @@ class CustomerNotificationsUnreadView(APIView):
     authentication_classes = [CustomerTokenAuthentication]
     permission_classes = [IsCustomer]
 
-    @extend_schema(tags=["Shop · Account"], summary="Unread notification count")
+    @extend_schema(tags=["Shop · Account"], summary="Unread notification count", responses=OpenApiTypes.OBJECT)
     def get(self, request):
         from .models import FeedItem
         return Response({"unread": FeedItem.objects.filter(customer=request.user,
@@ -320,7 +320,7 @@ class CustomerNotificationsReadAllView(APIView):
     authentication_classes = [CustomerTokenAuthentication]
     permission_classes = [IsCustomer]
 
-    @extend_schema(tags=["Shop · Account"], summary="Mark my notifications read")
+    @extend_schema(tags=["Shop · Account"], summary="Mark my notifications read", responses=OpenApiTypes.OBJECT, request=OpenApiTypes.OBJECT)
     def post(self, request):
         from django.utils import timezone
         from .models import FeedItem

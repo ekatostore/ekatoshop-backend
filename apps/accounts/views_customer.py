@@ -8,6 +8,7 @@ lockout; a successful code sign-in never is blocked by it and clears it.
 from django.core.exceptions import ValidationError
 from django.db import IntegrityError, transaction
 from django.utils import timezone
+from drf_spectacular.types import OpenApiTypes
 from drf_spectacular.utils import extend_schema
 from rest_framework import serializers, status
 from rest_framework.permissions import AllowAny
@@ -319,7 +320,7 @@ class CustomerPasswordLoginView(_Public):
     throttle_scope = "login"
 
     @extend_schema(tags=["Auth · Customer"], summary="Password sign-in (per-account lockout)",
-                   request=_Login)
+                   request=_Login, responses=OpenApiTypes.OBJECT)
     def post(self, request):
         ser = _Login(data=request.data)
         ser.is_valid(raise_exception=True)
@@ -415,7 +416,7 @@ class CustomerResetOptionsView(_Public):
     """What the reset screen can offer before sending anything (C9)."""
     throttle_scope = "reset"
 
-    @extend_schema(tags=["Auth · Customer"], summary="Reset options for a phone", request=_Phone)
+    @extend_schema(tags=["Auth · Customer"], summary="Reset options for a phone", request=_Phone, responses=OpenApiTypes.OBJECT)
     def post(self, request):
         ser = _Phone(data=request.data)
         ser.is_valid(raise_exception=True)
@@ -431,7 +432,7 @@ class CustomerPasswordResetRequestView(_Public):
     throttle_scope = "reset"
 
     @extend_schema(tags=["Auth · Customer"], summary="Send a reset code (SMS or verified email)",
-                   request=_ResetRequest)
+                   request=_ResetRequest, responses=OpenApiTypes.OBJECT)
     def post(self, request):
         ser = _ResetRequest(data=request.data)
         ser.is_valid(raise_exception=True)
@@ -465,7 +466,7 @@ class CustomerPasswordResetVerifyView(_Public):
     """Check the code on its own step (C1) -> single-use reset_token (10 min)."""
     throttle_scope = "reset"
 
-    @extend_schema(tags=["Auth · Customer"], summary="Verify a reset code", request=_ResetVerify)
+    @extend_schema(tags=["Auth · Customer"], summary="Verify a reset code", request=_ResetVerify, responses=OpenApiTypes.OBJECT)
     def post(self, request):
         ser = _ResetVerify(data=request.data)
         ser.is_valid(raise_exception=True)
@@ -486,7 +487,7 @@ class CustomerPasswordResetConfirmView(_Public):
     throttle_scope = "reset"
 
     @extend_schema(tags=["Auth · Customer"], summary="Set the new password (signs in)",
-                   request=_ResetConfirm)
+                   request=_ResetConfirm, responses=OpenApiTypes.OBJECT)
     def post(self, request):
         from .clientinfo import describe_device
         ser = _ResetConfirm(data=request.data)
@@ -551,12 +552,12 @@ class CustomerMeView(APIView):
     authentication_classes = [CustomerTokenAuthentication]
     permission_classes = [IsCustomer]
 
-    @extend_schema(tags=["Auth · Customer"], summary="My profile")
+    @extend_schema(tags=["Auth · Customer"], summary="My profile", responses=OpenApiTypes.OBJECT)
     def get(self, request):
         return Response(me_payload(request.user))
 
     @extend_schema(tags=["Auth · Customer"], summary="Update my profile / marketing consent",
-                   request=_MePatch)
+                   request=_MePatch, responses=OpenApiTypes.OBJECT)
     def patch(self, request):
         ser = _MePatch(data=request.data, partial=True)
         ser.is_valid(raise_exception=True)
@@ -592,7 +593,7 @@ class CustomerMeView(APIView):
 class CustomerEmailVerifyView(_Public):
     throttle_scope = "otp"
 
-    @extend_schema(tags=["Auth · Customer"], summary="Confirm an email (link token)")
+    @extend_schema(tags=["Auth · Customer"], summary="Confirm an email (link token)", responses=OpenApiTypes.OBJECT, request=OpenApiTypes.OBJECT)
     def post(self, request):
         data = services.read_signed_token(str(request.data.get("token", "")),
                                           salt=cs.EMAIL_VERIFY_SALT, max_age=48 * 3600)
@@ -611,7 +612,7 @@ class CustomerEmailSendVerificationView(APIView):
     throttle_scope = "reset"
 
     @extend_schema(tags=["Auth · Customer"], summary="Resend my email confirmation link",
-                   request=None)
+                   request=None, responses=OpenApiTypes.OBJECT)
     def post(self, request):
         c = request.user
         if not c.email:
@@ -626,7 +627,7 @@ class PasswordPolicyView(_Public):
     throttle_scope = None
     throttle_classes = []
 
-    @extend_schema(tags=["Auth · Customer"], summary="Customer password rules")
+    @extend_schema(tags=["Auth · Customer"], summary="Customer password rules", responses=OpenApiTypes.OBJECT)
     def get(self, request):
         return Response(cs.POLICY)
 
@@ -658,7 +659,7 @@ class GoogleSignInView(_Public):
     google_ticket. Never links on a matching email."""
     throttle_scope = "login"
 
-    @extend_schema(tags=["Auth · Customer"], summary="Continue with Google", request=_GoogleIn)
+    @extend_schema(tags=["Auth · Customer"], summary="Continue with Google", request=_GoogleIn, responses=OpenApiTypes.OBJECT)
     def post(self, request):
         ser = _GoogleIn(data=request.data)
         ser.is_valid(raise_exception=True)
@@ -678,7 +679,7 @@ class GoogleSendCodeView(_Public):
     throttle_scope = "otp"
 
     @extend_schema(tags=["Auth · Customer"], summary="Google: send a code to the phone",
-                   request=_GoogleSend)
+                   request=_GoogleSend, responses=OpenApiTypes.OBJECT)
     def post(self, request):
         ser = _GoogleSend(data=request.data)
         ser.is_valid(raise_exception=True)
@@ -703,7 +704,7 @@ class GoogleCompleteView(_Public):
     throttle_scope = "otp"
 
     @extend_schema(tags=["Auth · Customer"], summary="Google: verify the phone and link / create",
-                   request=_GoogleComplete)
+                   request=_GoogleComplete, responses=OpenApiTypes.OBJECT)
     def post(self, request):
         ser = _GoogleComplete(data=request.data)
         ser.is_valid(raise_exception=True)
@@ -763,7 +764,7 @@ class ChangePhoneView(APIView):
     throttle_classes = [ScopedRateThrottle]
     throttle_scope = "otp"
 
-    @extend_schema(tags=["Auth · Customer"], summary="Start changing my phone number")
+    @extend_schema(tags=["Auth · Customer"], summary="Start changing my phone number", responses=OpenApiTypes.OBJECT, request=OpenApiTypes.OBJECT)
     def post(self, request):
         phone, err = _phone(str((request.data or {}).get("phone", "")))
         if err:
@@ -790,7 +791,7 @@ class ChangePhoneVerifyView(APIView):
     throttle_classes = [ScopedRateThrottle]
     throttle_scope = "otp"
 
-    @extend_schema(tags=["Auth · Customer"], summary="Confirm my new phone number")
+    @extend_schema(tags=["Auth · Customer"], summary="Confirm my new phone number", responses=OpenApiTypes.OBJECT, request=OpenApiTypes.OBJECT)
     def post(self, request):
         c = request.user
         if not c.pending_phone:

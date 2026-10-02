@@ -13,18 +13,18 @@ class AuditLogSerializer(serializers.ModelSerializer):
         fields = ["id", "occurred_at", "actor", "actor_name", "action", "summary", "tone",
                   "target_type", "target_id", "target_ref", "metadata"]
 
-    def get_actor_name(self, obj):
+    def get_actor_name(self, obj) -> str | None:
         """Stored at write time (renames and removals don't rewrite history).
         'System' for jobs and webhooks."""
         if obj.actor_id is None:
             return "System"
         return obj.actor_name or (obj.actor.full_name if obj.actor else None)
 
-    def get_summary(self, obj):
+    def get_summary(self, obj) -> str:
         from .audit import describe
         return describe(obj)[0]
 
-    def get_tone(self, obj):
+    def get_tone(self, obj) -> str:
         from .audit import describe
         return describe(obj)[1]
 

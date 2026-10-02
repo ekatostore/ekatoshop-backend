@@ -15,7 +15,7 @@ class SavedCampaignSerializer(serializers.ModelSerializer):
 
     campaign_card = serializers.SerializerMethodField()
 
-    def get_campaign_card(self, obj):
+    def get_campaign_card(self, obj) -> dict | None:
         from apps.orders.pricing import band_tier
         c = obj.get("campaign") if isinstance(obj, dict) else obj.campaign
         if c is None:
@@ -47,14 +47,14 @@ class ProductRequestSerializer(serializers.ModelSerializer):
                   "status", "people_asking", "campaign", "expires_at", "created_at"]
         read_only_fields = ["id", "status", "expires_at", "created_at"]
 
-    def get_status(self, obj):
+    def get_status(self, obj) -> str:
         return PUBLIC_REQUEST_STATUS.get(obj.status, "sourcing")
 
-    def get_people_asking(self, obj):
+    def get_people_asking(self, obj) -> int:
         from .requests import people_asking
         return people_asking(obj)
 
-    def get_campaign(self, obj):
+    def get_campaign(self, obj) -> dict | None:
         head = obj.group or obj
         c = obj.campaign or head.campaign
         if not c:
@@ -79,7 +79,7 @@ class ProductRequestAdminSerializer(serializers.ModelSerializer):
                             "photo_url", "willing_price", "quantity", "group", "people_asking",
                             "expires_at", "created_at"]
 
-    def get_people_asking(self, obj):
+    def get_people_asking(self, obj) -> int:
         from .requests import people_asking
         return people_asking(obj)
 
@@ -195,7 +195,7 @@ class CustomerAddressSerializer(serializers.ModelSerializer):
 
     open_orders_count = serializers.SerializerMethodField()
 
-    def get_open_orders_count(self, obj):
+    def get_open_orders_count(self, obj) -> int:
         from apps.orders.models import Order
         return (Order.objects.filter(customer_id=obj.customer_id,
                                      ship_to_snapshot__address_id=str(obj.id))

@@ -1,3 +1,4 @@
+import datetime as _dt
 from drf_spectacular.types import OpenApiTypes
 from drf_spectacular.utils import extend_schema_field
 from rest_framework import serializers
@@ -86,16 +87,16 @@ class CustomerRefundSerializer(serializers.ModelSerializer):
             cache[obj.id] = refund_failure_payload(obj)
         return cache[obj.id]
 
-    def get_failure(self, obj):
+    def get_failure(self, obj) -> dict | None:
         return self._fail(obj)["failure"]
 
-    def get_next_action(self, obj):
+    def get_next_action(self, obj) -> str:
         return self._fail(obj)["next_action"]
 
-    def get_retry_at(self, obj):
+    def get_retry_at(self, obj) -> _dt.datetime | None:
         return self._fail(obj)["retry_at"]
 
-    def get_ticket(self, obj):
+    def get_ticket(self, obj) -> dict | None:
         return self._fail(obj)["ticket"]
 
     destination_method = serializers.SerializerMethodField()
@@ -108,16 +109,16 @@ class CustomerRefundSerializer(serializers.ModelSerializer):
         from .services import refund_destination
         return refund_destination(obj)
 
-    def get_destination_method(self, obj):
+    def get_destination_method(self, obj) -> str | None:
         return self._dest(obj)["method"]
 
-    def get_destination_provider(self, obj):
+    def get_destination_provider(self, obj) -> str | None:
         return self._dest(obj)["provider"]
 
-    def get_destination_masked(self, obj):
+    def get_destination_masked(self, obj) -> str | None:
         return self._dest(obj)["masked"]
 
-    def get_reason(self, obj):
+    def get_reason(self, obj) -> str:
         o = obj.order
         if o.cancel_reason == "campaign_failed":
             return "campaign_failed"
@@ -126,7 +127,7 @@ class CustomerRefundSerializer(serializers.ModelSerializer):
         return "buyer_cancelled"
 
     @extend_schema_field(OpenApiTypes.BOOL)
-    def get_can_take_store_credit(self, obj):
+    def get_can_take_store_credit(self, obj) -> bool:
         return obj.status in ("queued", "failed") and obj.amount > 0
 
 

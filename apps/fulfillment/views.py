@@ -462,7 +462,7 @@ class ShipmentBuyerNotesView(APIView):
     authentication_classes = [StaffTokenAuthentication]
     permission_classes = [IsStaff]
 
-    @extend_schema(tags=["Fulfillment"], summary="Buyer-facing shipment notes")
+    @extend_schema(tags=["Fulfillment"], summary="Buyer-facing shipment notes", responses=OpenApiTypes.OBJECT, request=OpenApiTypes.OBJECT)
     def patch(self, request, shipment_id):
         if not has_area_permission(request.user, "shipments", "edit"):
             raise PermissionDenied("You lack 'edit' on shipments.")

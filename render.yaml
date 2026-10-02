@@ -23,6 +23,9 @@ envVarGroups:
     envVars:
       - key: DJANGO_SETTINGS_MODULE
         value: config.settings.prod
+      # Write log lines straight away (no output buffering) so they reach Render's logs.
+      - key: PYTHONUNBUFFERED
+        value: "1"
       # Your API's custom domain (Render's own *.onrender.com host is added automatically).
       - key: DJANGO_ALLOWED_HOSTS
         value: api.ekatostore.co

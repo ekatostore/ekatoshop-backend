@@ -95,7 +95,7 @@ class CashMovementsView(APIView):
                                                 OpenApiParameter.QUERY, required=True),
                                OpenApiParameter("account", OpenApiTypes.STR,
                                                 OpenApiParameter.QUERY,
-                                                description="Comma list of 1000/1010/1020")])
+                                                description="Comma list of 1000/1010/1020")], responses=OpenApiTypes.OBJECT)
     def get(self, request):
         from django.utils.dateparse import parse_date
         from rest_framework.exceptions import PermissionDenied, ValidationError

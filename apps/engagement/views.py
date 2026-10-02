@@ -4,6 +4,7 @@ campaigns, product requests, restock subscriptions. Admin: product-request
 demand signals (campaigns area).
 """
 from django.utils import timezone
+from drf_spectacular.types import OpenApiTypes
 from drf_spectacular.utils import (
     extend_schema,
     extend_schema_view,
@@ -659,6 +660,8 @@ class ShopAddressViewSet(viewsets.ModelViewSet):
 
     def get_queryset(self):
         from .models import CustomerAddress
+        if getattr(self, "swagger_fake_view", False):   # API docs: no signed-in buyer to filter by
+            return CustomerAddress.objects.none()
         return CustomerAddress.objects.filter(customer=self.request.user)
 
     def perform_create(self, serializer):
@@ -682,7 +685,7 @@ class FunnelEventsView(APIView):
         from apps.common.throttles import ScopedRateThrottle
         return [ScopedRateThrottle()]
 
-    @extend_schema(tags=["Shop · Tracking"], summary="Record storefront funnel events")
+    @extend_schema(tags=["Shop · Tracking"], summary="Record storefront funnel events", responses=OpenApiTypes.OBJECT, request=OpenApiTypes.OBJECT)
     def post(self, request):
         from rest_framework.exceptions import ValidationError
 
@@ -734,7 +737,7 @@ class RefundPolicyView(APIView):
     authentication_classes = [CustomerTokenAuthentication]
     permission_classes = [AllowAny]
 
-    @extend_schema(tags=["Shop · Account"], summary="Refund policy text")
+    @extend_schema(tags=["Shop · Account"], summary="Refund policy text", responses=OpenApiTypes.OBJECT)
     def get(self, request):
         from apps.platform.services import get_settings
         refund = get_settings("refund")
@@ -758,7 +761,7 @@ class ShopStatsView(APIView):
     authentication_classes = []
     permission_classes = [AllowAny]
 
-    @extend_schema(tags=["Shop · Browse"], summary="Public hero stats")
+    @extend_schema(tags=["Shop · Browse"], summary="Public hero stats", responses=OpenApiTypes.OBJECT)
     def get(self, request):
         from django.core.cache import cache
         data = cache.get("shop_stats_v1")
@@ -799,7 +802,7 @@ class ShopConfigView(APIView):
     authentication_classes = []
     permission_classes = [AllowAny]
 
-    @extend_schema(tags=["Shop · Browse"], summary="Public storefront config")
+    @extend_schema(tags=["Shop · Browse"], summary="Public storefront config", responses=OpenApiTypes.OBJECT)
     def get(self, request):
         from django.conf import settings as dj
         from django.core.cache import cache
@@ -846,7 +849,7 @@ class ShopMeSummaryView(APIView):
     authentication_classes = [CustomerTokenAuthentication]
     permission_classes = [IsCustomer]
 
-    @extend_schema(tags=["Shop · Account"], summary="My orders & money summary")
+    @extend_schema(tags=["Shop · Account"], summary="My orders & money summary", responses=OpenApiTypes.OBJECT)
     def get(self, request):
         from django.db.models import Sum
 
@@ -888,7 +891,7 @@ class ShopUploadSignView(APIView):
         from apps.common.throttles import ScopedRateThrottle
         return [ScopedRateThrottle()]
 
-    @extend_schema(tags=["Shop · Account"], summary="Sign a photo upload")
+    @extend_schema(tags=["Shop · Account"], summary="Sign a photo upload", responses=OpenApiTypes.OBJECT, request=OpenApiTypes.OBJECT)
     def post(self, request):
         from django.conf import settings
 
@@ -935,7 +938,7 @@ class RegionsView(APIView):
     authentication_classes = []
     permission_classes = [AllowAny]
 
-    @extend_schema(tags=["Shop · Account"], summary="Regions and towns")
+    @extend_schema(tags=["Shop · Account"], summary="Regions and towns", responses=OpenApiTypes.OBJECT)
     def get(self, request):
         return Response([{"region": r, "towns": t} for r, t in GH_REGIONS.items()])
 
@@ -945,7 +948,7 @@ class DeliveryFeePreviewView(APIView):
     authentication_classes = []
     permission_classes = [AllowAny]
 
-    @extend_schema(tags=["Shop · Account"], summary="Delivery fee for a region")
+    @extend_schema(tags=["Shop · Account"], summary="Delivery fee for a region", responses=OpenApiTypes.OBJECT)
     def get(self, request):
         from decimal import Decimal
 

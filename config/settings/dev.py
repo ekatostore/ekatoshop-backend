@@ -31,5 +31,7 @@ LOGGING = {
     "handlers": {"console": {"class": "logging.StreamHandler"}},
     "loggers": {
         "ekatostore": {"handlers": ["console"], "level": "INFO", "propagate": False},
+        # The worker and beat log through this too (config/celery.py): "ready", "Sending due task ...".
+        "celery": {"handlers": ["console"], "level": "INFO", "propagate": False},
     },
 }

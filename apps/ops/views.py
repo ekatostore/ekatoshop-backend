@@ -71,6 +71,8 @@ class ReportScheduleViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin,
         _require_reports(request.user)
 
     def get_queryset(self):
+        if getattr(self, "swagger_fake_view", False):   # API docs: no signed-in staff member to filter by
+            return ReportSchedule.objects.none()
         qs = ReportSchedule.objects.filter(created_by=self.request.user)
         report = self.request.query_params.get("report")
         return qs.filter(report=report) if report else qs
@@ -89,7 +91,7 @@ class StaffPlaceOrderView(APIView):
     permission_classes = [IsStaff]
 
     @extend_schema(tags=["Ops"], summary="Place an order for a customer",
-                   request=StaffOrderSerializer)
+                   request=StaffOrderSerializer, responses=OpenApiTypes.OBJECT)
     def post(self, request, customer_id):
         from django.shortcuts import get_object_or_404
         from rest_framework.exceptions import PermissionDenied
@@ -149,7 +151,7 @@ class ReportsOverviewView(APIView):
     permission_classes = [IsStaff]
 
     @extend_schema(tags=["Ops · Reports"], summary="Analytics overview",
-                   parameters=_REPORT_PARAMS)
+                   parameters=_REPORT_PARAMS, responses=OpenApiTypes.OBJECT, operation_id='ops_reports_overview')
     def get(self, request):
         from . import reports
         _require_reports(request.user)
@@ -162,7 +164,7 @@ class ReportDetailView(APIView):
     permission_classes = [IsStaff]
 
     @extend_schema(tags=["Ops · Reports"], summary="Report drill-down",
-                   parameters=_REPORT_PARAMS)
+                   parameters=_REPORT_PARAMS, responses=OpenApiTypes.OBJECT, operation_id='ops_reports_detail')
     def get(self, request, slug):
         from . import reports
         _require_reports(request.user)

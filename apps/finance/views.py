@@ -5,6 +5,7 @@ money). Customers can cancel their own order while the campaign is still short.
 """
 import django_filters
 from django.shortcuts import get_object_or_404
+from drf_spectacular.types import OpenApiTypes
 from drf_spectacular.utils import (
     extend_schema,
     extend_schema_view,
@@ -298,6 +299,7 @@ class ResolveReconLineView(APIView):
     authentication_classes = [StaffTokenAuthentication]
     permission_classes = [IsStaff]
 
+    @extend_schema(responses=OpenApiTypes.OBJECT, request=OpenApiTypes.OBJECT)
     def post(self, request, line_id):
         from apps.accounts.permissions import has_area_permission
         if not has_area_permission(request.user, "ledger_finance", "edit"):
@@ -318,6 +320,8 @@ class CustomerRefundViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin,
     serializer_class = CustomerRefundSerializer
 
     def get_queryset(self):
+        if getattr(self, "swagger_fake_view", False):   # API docs: no signed-in buyer to filter by
+            return Refund.objects.none()
         return (Refund.objects.filter(order__customer=self.request.user)
                 .select_related("order__campaign").order_by("-created_at"))
 

@@ -461,7 +461,7 @@ class AuditExportView(APIView):
     permission_classes = [IsStaff]
     content_negotiation_class = _IgnoreFormatNegotiation
 
-    @extend_schema(tags=["Platform · Data"], summary="Export the audit log")
+    @extend_schema(tags=["Platform · Data"], summary="Export the audit log", responses=OpenApiTypes.OBJECT)
     def get(self, request):
         from apps.accounts.permissions import has_area_permission
         if not (has_area_permission(request.user, "settings_admin", "view")

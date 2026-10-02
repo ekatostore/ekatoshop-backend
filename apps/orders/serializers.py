@@ -1,3 +1,4 @@
+import datetime as _dt
 from drf_spectacular.types import OpenApiTypes
 from drf_spectacular.utils import extend_schema_field
 from rest_framework import serializers
@@ -94,55 +95,55 @@ class CustomerOrderSerializer(serializers.ModelSerializer):
     def _detail(self):
         return bool(self.context.get("detail"))
 
-    def get_status_label(self, o):
+    def get_status_label(self, o) -> str:
         from .buyer import status_label
         return status_label(o)
 
-    def get_image_url(self, o):
+    def get_image_url(self, o) -> str | None:
         img = next(iter(o.campaign.images.all()), None)
         return img.url if img else None
 
-    def get_shipment(self, o):
+    def get_shipment(self, o) -> dict | None:
         if not o.shipment_id:
             return None
         from .buyer import STAGE_LABELS
         return {"code": o.shipment.code,
                 "stage_label": STAGE_LABELS.get(o.shipment.current_stage)}
 
-    def get_refund(self, o):
+    def get_refund(self, o) -> dict | None:
         from .buyer import latest_refund
         return latest_refund(o)
 
-    def get_cancelled_at(self, o):
+    def get_cancelled_at(self, o) -> _dt.datetime | None:
         from .buyer import cancelled_info
         return cancelled_info(o)[0]
 
-    def get_cancelled_by(self, o):
+    def get_cancelled_by(self, o) -> str | None:
         from .buyer import cancelled_info
         return cancelled_info(o)[1]
 
-    def get_campaign_card(self, o):
+    def get_campaign_card(self, o) -> dict | None:
         from .buyer import campaign_card
         return campaign_card(o) if self._detail() else None
 
-    def get_ship_to(self, o):
+    def get_ship_to(self, o) -> dict | None:
         from .buyer import ship_to
         return ship_to(o) if self._detail() else None
 
-    def get_timeline(self, o):
+    def get_timeline(self, o) -> list | None:
         from .buyer import timeline
         return timeline(o) if self._detail() else None
 
-    def get_events(self, o):
+    def get_events(self, o) -> list | None:
         from .buyer import events
         return events(o) if self._detail() else None
 
-    def get_status_note(self, o):
+    def get_status_note(self, o) -> str | None:
         if not self._detail() or not o.shipment_id:
             return None
         return o.shipment.buyer_note or None
 
-    def get_payment(self, o):
+    def get_payment(self, o) -> dict | None:
         from apps.common.text import mask_phone
         pays = sorted(o.payments.all(), key=lambda p: p.created_at, reverse=True)
         p = next((x for x in pays if x.status == "succeeded"), pays[0] if pays else None)
@@ -155,20 +156,20 @@ class CustomerOrderSerializer(serializers.ModelSerializer):
                 else None, "card_last4": p.card_last4 or None,
                 "reference": p.provider_reference or p.paystack_reference, "paid_at": p.paid_at}
 
-    def get_ship_to_summary(self, o):
+    def get_ship_to_summary(self, o) -> str | None:
         s = o.ship_to_snapshot or {}
         return ", ".join(x for x in (s.get("area"), s.get("city") or s.get("region")) if x) or None
 
-    def get_estimated_delivery(self, o):
+    def get_estimated_delivery(self, o) -> dict | None:
         from apps.campaigns.shop import estimated_delivery
         return None if o.status == "cancelled" else estimated_delivery(o.campaign)
 
-    def get_campaign_progress(self, o):
+    def get_campaign_progress(self, o) -> dict | None:
         c = o.campaign
         return {"committed_units": c.committed_units, "moq_target": c.moq_target,
                 "units_to_go": max(0, c.moq_target - c.committed_units), "deadline": c.deadline}
 
-    def get_can_cancel_until(self, o):
+    def get_can_cancel_until(self, o) -> _dt.datetime | None:
         c = o.campaign
         if o.status == "cancelled" or o.escrow_state != "held" or c.status == "target_met":
             return None

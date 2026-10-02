@@ -12,6 +12,7 @@ import logging
 
 from django.conf import settings
 from django.core.cache import cache
+from drf_spectacular.utils import extend_schema
 from rest_framework.permissions import AllowAny
 from rest_framework.response import Response
 from rest_framework.views import APIView
@@ -46,6 +47,7 @@ def _reason(event_type, data):
     return ""
 
 
+@extend_schema(exclude=True)   # called by the provider, not part of the public API
 class ResendWebhookView(APIView):
     authentication_classes = []
     permission_classes = [AllowAny]
@@ -86,6 +88,7 @@ class ResendWebhookView(APIView):
 SAILUP_FAILED = {"failed", "expired", "rejected"}
 
 
+@extend_schema(exclude=True)   # called by the provider, not part of the public API
 class SailupWebhookView(APIView):
     """
     POST /api/v1/notifications/webhooks/sailup/ - SMS delivery outcomes from Sailup.

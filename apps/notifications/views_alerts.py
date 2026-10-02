@@ -2,6 +2,7 @@
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
 from django.utils.dateparse import parse_datetime
+from drf_spectacular.types import OpenApiTypes
 from drf_spectacular.utils import extend_schema
 from rest_framework import serializers
 from rest_framework.exceptions import ValidationError
@@ -24,7 +25,7 @@ class StaffAlertSerializer(serializers.ModelSerializer):
         fields = ["id", "kind", "area", "tone", "title", "body", "target_type", "target_id",
                   "target_ref", "created_at", "read_at", "unread"]
 
-    def get_unread(self, obj):
+    def get_unread(self, obj) -> bool:
         return obj.read_at is None
 
 
@@ -60,7 +61,7 @@ class AlertListView(_Base):
 
 
 class AlertSummaryView(_Base):
-    @extend_schema(tags=["My account"], summary="Unread count for the bell (poll this)")
+    @extend_schema(tags=["My account"], summary="Unread count for the bell (poll this)", responses=OpenApiTypes.OBJECT)
     def get(self, request):
         qs = my_alerts(request.user).filter(read_at__isnull=True)
         latest = qs.order_by("-created_at").values_list("created_at", flat=True).first()
@@ -68,7 +69,7 @@ class AlertSummaryView(_Base):
 
 
 class AlertReadView(_Base):
-    @extend_schema(tags=["My account"], summary="Mark one alert read", request=None)
+    @extend_schema(tags=["My account"], summary="Mark one alert read", request=None, responses=OpenApiTypes.OBJECT)
     def post(self, request, alert_id):
         alert = get_object_or_404(StaffAlert, id=alert_id, recipient=request.user)
         if alert.read_at is None:
@@ -78,7 +79,7 @@ class AlertReadView(_Base):
 
 
 class AlertReadAllView(_Base):
-    @extend_schema(tags=["My account"], summary="Mark everything up to `before` read")
+    @extend_schema(tags=["My account"], summary="Mark everything up to `before` read", responses=OpenApiTypes.OBJECT, request=OpenApiTypes.OBJECT)
     def post(self, request):
         raw = (request.data or {}).get("before")
         before = parse_datetime(raw) if raw else None
