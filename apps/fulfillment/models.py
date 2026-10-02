@@ -30,7 +30,7 @@ class PurchaseOrder(TimeStampedUUIDModel):
                                 null=True, blank=True, related_name="purchase_orders")
     deposit_pct = models.DecimalField(max_digits=5, decimal_places=2, default=30)
     payment_terms = models.CharField(max_length=60, blank=True)
-    incoterm = models.CharField(max_length=12, blank=True)
+    incoterm = models.CharField(max_length=64, blank=True)   # code + named place, e.g. "FOB Guangzhou", "CIF Tema"
     required_ship_date = models.DateField(null=True, blank=True)
     eta = models.DateField(null=True, blank=True)
     issued_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT,

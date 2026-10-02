@@ -166,6 +166,36 @@ class SupplierViewSet(_SoftDeleteMixin, _StaffViewSet):
     search_fields = ["company_name", "contact_person", "email"]
     ordering_fields = ["company_name", "on_time_rate", "created_at"]
 
+    def destroy(self, request, *args, **kwargs):
+        """Remove (deactivate) a supplier - refused while it has open purchase
+        orders, which would otherwise point at a supplier gone from Ops. Past
+        orders and products keep it; it can be restored (PATCH is_active)."""
+        from apps.common.errors import api_error
+        from apps.fulfillment.enums import POStage
+        from apps.fulfillment.models import PurchaseOrder
+        from apps.platform.services import record_audit
+
+        supplier = self.get_object()
+        open_pos = PurchaseOrder.objects.filter(supplier=supplier).exclude(stage=POStage.RECEIVED).count()
+        if open_pos:
+            plural = "s" if open_pos != 1 else ""
+            return api_error("supplier_has_open_pos",
+                             f"{supplier.company_name} has {open_pos} open purchase order{plural}. "
+                             "Receive or close them before removing this supplier.", 409, open_pos=open_pos)
+        supplier.is_active = False
+        supplier.save(update_fields=["is_active", "updated_at"])
+        record_audit("supplier_removed", actor=request.user, target_type="supplier",
+                     target_id=supplier.id, target_ref=supplier.company_name)
+        return Response(status=status.HTTP_204_NO_CONTENT)
+
+    def perform_update(self, serializer):
+        was_active = serializer.instance.is_active
+        supplier = serializer.save()
+        if not was_active and supplier.is_active:
+            from apps.platform.services import record_audit
+            record_audit("supplier_restored", actor=self.request.user, target_type="supplier",
+                         target_id=supplier.id, target_ref=supplier.company_name)
+
 
 class ProductViewSet(_SoftDeleteMixin, _StaffViewSet):
     def get_queryset(self):

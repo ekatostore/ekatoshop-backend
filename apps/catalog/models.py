@@ -113,7 +113,7 @@ class Supplier(TimeStampedUUIDModel):
         default=1, help_text="Feeds the MOQ suggestion (+10%).")
     lead_time_min = models.PositiveSmallIntegerField(null=True, blank=True)
     lead_time_max = models.PositiveSmallIntegerField(null=True, blank=True)
-    incoterm = models.CharField(max_length=12, blank=True)
+    incoterm = models.CharField(max_length=64, blank=True)   # code + named place, e.g. "FOB Guangzhou", "CIF Tema"
     payment_terms = models.CharField(max_length=60, blank=True)
     on_time_rate = models.DecimalField(max_digits=5, decimal_places=2, null=True, blank=True)
     defect_rate = models.DecimalField(max_digits=5, decimal_places=2, null=True, blank=True)

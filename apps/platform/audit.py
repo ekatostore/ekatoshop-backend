@@ -101,6 +101,8 @@ ACTIONS = {
     # purchase orders
     "release_and_issue_po": ("good", lambda m, r: f"Released {_money(_g(m, 'released_ghs', default=0))} and issued {_g(m, 'po_code', default='PO')}"),
     "manual_po": ("neutral", lambda m, r: f"Created manual {r}"),
+    "supplier_removed": ("warn", lambda m, r: f"Removed supplier {r}"),
+    "supplier_restored": ("good", lambda m, r: f"Restored supplier {r}"),
     "supplier_payment": ("good", lambda m, r: f"Paid supplier {_money(_g(m, 'amount'))} ({_g(m, 'kind')}) on {r}"),
     "po_stage_advanced": ("neutral", lambda m, r: f"Moved {r} {_g(m, 'from')} → {_g(m, 'to')}"),
     "po_sent": ("neutral", lambda m, r: f"Sent {r} to {_g(m, 'to')}"),

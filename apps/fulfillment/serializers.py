@@ -88,7 +88,7 @@ class ManualPOSerializer(serializers.Serializer):
     lines = ManualPOLineSerializer(many=True, min_length=1)
     deposit_pct = serializers.DecimalField(max_digits=5, decimal_places=2, required=False,
                                            allow_null=True, default=None)
-    incoterm = serializers.CharField(required=False, allow_null=True, default=None, max_length=12)
+    incoterm = serializers.CharField(required=False, allow_null=True, default=None, max_length=64)
     payment_terms = serializers.CharField(required=False, allow_null=True, default=None,
                                           max_length=60)
     required_ship_date = serializers.DateField(required=False, allow_null=True, default=None)
