@@ -21,6 +21,7 @@ from rest_framework.decorators import action
 from rest_framework.filters import OrderingFilter
 from rest_framework.permissions import AllowAny
 from rest_framework.response import Response
+from apps.common.negotiation import FileDownloadNegotiation
 from apps.common.throttles import ScopedRateThrottle
 from rest_framework.views import APIView
 
@@ -202,7 +203,7 @@ class ShopOrderViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin,
         return Response(receipt(o))
 
     @extend_schema(tags=["Shop · Orders"], summary="Receipt (PDF)")
-    @action(detail=True, methods=["get"], url_path="receipt/pdf")
+    @action(detail=True, methods=["get"], url_path="receipt/pdf", content_negotiation_class=FileDownloadNegotiation)
     def receipt_pdf(self, request, pk=None):
         from django.http import HttpResponse
 

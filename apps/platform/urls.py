@@ -10,6 +10,7 @@ router.register("audit", views.AuditLogViewSet, basename="audit")
 router.register("export-jobs", views.ExportJobViewSet, basename="export-job")
 
 urlpatterns = [
+    path("company/", views.CompanyProfileView.as_view(), name="company-profile"),
     path("settings/", views.SettingsView.as_view(), name="settings"),
     path("settings/schema/", views.SettingsSchemaView.as_view(), name="settings-schema"),
     path("settings/<str:group>/", views.SettingsGroupView.as_view(), name="settings-group"),

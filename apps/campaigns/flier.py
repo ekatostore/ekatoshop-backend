@@ -5,7 +5,7 @@ QR code that opens the campaign - with the sharer's referral code when given.
 
 draw_flier() is pure (no Django), so the layout can be rendered and checked on
 its own; render_flier_png() in services.py gathers a campaign's data for it.
-Fonts are bundled (DejaVu, see assets/fonts/LICENSE-DejaVu.txt) so the server
+Fonts are bundled (DejaVu, apps/common/assets/fonts) so the server
 never falls back to a tiny bitmap font.
 """
 from io import BytesIO
@@ -13,7 +13,8 @@ from pathlib import Path
 
 from apps.common.qr import qr_image, qr_matrix
 
-FONTS = Path(__file__).resolve().parent / "assets" / "fonts"
+# Shared with the receipt PDF (apps/common/assets/fonts, DejaVu - see LICENSE-DejaVu.txt).
+FONTS = Path(__file__).resolve().parents[1] / "common" / "assets" / "fonts"
 NAVY, MARIGOLD, WHITE = (15, 28, 51), (242, 178, 51), (255, 255, 255)
 MUTED, TRACK, INK_MUTED = (176, 188, 210), (42, 58, 88), (84, 98, 124)
 W, H, M = 1080, 1350, 80

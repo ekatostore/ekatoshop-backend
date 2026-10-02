@@ -2,7 +2,6 @@
 The buyer's view of an order: status line, timeline, events, tracking,
 receipt, list groups. Never names the supplier, PO or factory city (D2).
 """
-import io
 from decimal import Decimal
 
 from django.db.models import Q, Sum
@@ -235,7 +234,7 @@ def receipt(o):
     goods = (o.unit_price_locked * o.quantity).quantize(Decimal("0.01"))
     return {"number": f"RC-{o.code}", "issued_at": pay.paid_at if pay else o.created_at,
             "document": "Payment receipt - not a GRA VAT invoice",
-            "seller": {"name": company.get("name"), "address": company.get("address") or None,
+            "seller": {"name": company.get("name") or "Ekatostore", "address": company.get("address") or None,
                        "tin": company.get("tin") or tax.get("tin") or None},
             "billed_to": {"name": o.customer.full_name, "phone": o.customer.phone,
                           "email": o.customer.email or None, "address": ship_to(o)},
@@ -253,33 +252,22 @@ def receipt(o):
 
 
 def receipt_pdf(o):
-    from reportlab.lib.pagesizes import A5
-    from reportlab.lib.styles import getSampleStyleSheet
-    from reportlab.platypus import Paragraph, SimpleDocTemplate, Spacer, Table
+    """The branded A4 receipt (see receipt_pdf.py) and its file name."""
+    from django.conf import settings as dj_settings
+
+    from apps.common.emails import payment_method_label
+    from apps.platform.services import get_settings
+
+    from .receipt_pdf import draw_receipt
+
     r = receipt(o)
-    st = getSampleStyleSheet()
-    buf = io.BytesIO()
-    doc = SimpleDocTemplate(buf, pagesize=A5, leftMargin=28, rightMargin=28, topMargin=28,
-                            bottomMargin=28, title=r["number"])
-    line = r["lines"][0]
-    rows = [["Item", "Qty", "Unit", "Total"],
-            [f"{line['description']} (#{line['campaign_code']})", line["qty"], line["unit"],
-             line["total"]],
-            ["Delivery", "", "", r["delivery"]]]
-    if Decimal(r["wallet_applied"]) > 0:
-        rows.append(["Wallet credit", "", "", f"-{r['wallet_applied']}"])
-    rows.append(["Total (GHS)", "", "", r["total"]])
-    parts = [Paragraph(f"<b>{r['seller']['name'] or 'ekatostore'}</b>", st["Title"]),
-             Paragraph(r["document"], st["Normal"]),
-             Paragraph(f"Receipt {r['number']} · {r['issued_at']:%d %b %Y}", st["Normal"]),
-             Paragraph(f"Billed to {r['billed_to']['name']} · {r['billed_to']['phone']}",
-                       st["Normal"]), Spacer(1, 8), Table(rows), Spacer(1, 8),
-             Paragraph(f"VAT {r['vat']['rate']}% {'included' if r['vat']['included'] else 'added'}"
-                       f": GHS {r['vat']['amount']}", st["Normal"]),
-             Paragraph(f"Paid by {r['payment']['method'] or '-'} · ref "
-                       f"{r['payment']['reference'] or '-'}", st["Normal"]),
-             Spacer(1, 6), Paragraph(r["notes"], st["Italic"])]
-    if r["seller"]["tin"]:
-        parts.insert(2, Paragraph(f"TIN {r['seller']['tin']}", st["Normal"]))
-    doc.build(parts)
-    return buf.getvalue(), f"receipt-{o.code}.pdf"
+    company = get_settings("company")
+    support = {
+        "email": company.get("support_email") or company.get("email") or None,
+        "phone": company.get("support_phone") or company.get("phone") or None,
+        "whatsapp": company.get("support_whatsapp") or None,
+    }
+    site = (getattr(dj_settings, "PUBLIC_SHOP_URL", "") or "https://ekatostore.co").split("://", 1)[-1].rstrip("/")
+    method = (r.get("payment") or {}).get("method")
+    pdf = draw_receipt(r, payment_label=payment_method_label(method) if method else None, support=support, site=site)
+    return pdf, f"receipt-{o.code}.pdf"

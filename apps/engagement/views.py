@@ -822,6 +822,8 @@ class ShopConfigView(APIView):
                                 "reply_within_minutes": company.get("support_reply_minutes", 120)},
                     "damage_report_hours": refund.get("damage_window_hours", 48),
                     "refund_sla_working_days": refund.get("sla_working_days"),
+                    "company": {"name": company.get("name") or "Ekatostore",
+                                "address": company.get("address") or None},
                     "terms_version": company.get("terms_version"),
                     "terms_url": company.get("terms_url") or None,
                     "otp_ttl_seconds": cs.EXPIRES_IN, "password_policy": cs.POLICY,

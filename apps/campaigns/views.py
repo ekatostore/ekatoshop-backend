@@ -23,6 +23,7 @@ from rest_framework.exceptions import PermissionDenied, ValidationError
 from rest_framework.permissions import AllowAny
 from rest_framework.response import Response
 
+from apps.common.negotiation import FileDownloadNegotiation
 from apps.accounts.auth import CustomerTokenAuthentication, StaffTokenAuthentication
 from apps.accounts.permissions import IsStaff, RoleAreaPermission, has_area_permission
 from apps.catalog.models import Category
@@ -271,7 +272,7 @@ class CampaignViewSet(_StaffViewSet):
     @extend_schema(tags=["Campaigns"], summary="Download a campaign flier (PNG)",
                    responses={200: OpenApiResponse(OpenApiTypes.BINARY,
                                                    description="image/png flier")})
-    @action(detail=True, methods=["get"])
+    @action(detail=True, methods=["get"], content_negotiation_class=FileDownloadNegotiation)
     def flier(self, request, pk=None):
         png = services.render_flier_png(self.get_object())
         resp = HttpResponse(png, content_type="image/png")
@@ -412,7 +413,7 @@ class ShopCampaignViewSet(viewsets.ReadOnlyModelViewSet):
                    parameters=[OpenApiParameter("ref", OpenApiTypes.STR, OpenApiParameter.QUERY,
                                                 description="The sharer's referral code (A-Z, 0-9, -; 3-32).")],
                    responses={(200, "image/png"): OpenApiTypes.BINARY})
-    @action(detail=True, methods=["get"])
+    @action(detail=True, methods=["get"], content_negotiation_class=FileDownloadNegotiation)
     def flier(self, request, pk=None):
         """A visible campaign's share flier. Only a well-formed referral code goes
         into the QR link; anything else is ignored (no arbitrary text in a flier)."""

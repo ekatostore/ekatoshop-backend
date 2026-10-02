@@ -18,6 +18,7 @@ from rest_framework.exceptions import PermissionDenied, ValidationError
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
+from apps.common.negotiation import FileDownloadNegotiation
 from apps.accounts.auth import StaffTokenAuthentication
 from apps.accounts.permissions import IsStaff, RoleAreaPermission, has_area_permission
 from apps.common import cloudinary
@@ -204,15 +205,8 @@ class CatalogImportView(APIView):
         return Response(ImportJobSerializer(job).data, status=201)
 
 
-class _IgnoreFormatNegotiation:
-    """`format` is this endpoint's own parameter (csv|xlsx|pdf), not DRF's
-    renderer override, so always pick the first renderer."""
-
-    def select_parser(self, request, parsers):
-        return parsers[0] if parsers else None
-
-    def select_renderer(self, request, renderers, format_suffix=None):
-        return renderers[0], renderers[0].media_type
+# `format` is these endpoints' own parameter (csv|xlsx|pdf); see apps/common/negotiation.py.
+_IgnoreFormatNegotiation = FileDownloadNegotiation
 
 
 @extend_schema_view(
@@ -482,3 +476,25 @@ class AuditExportView(APIView):
         resp = HttpResponse(body, content_type=ctype)
         resp["Content-Disposition"] = f'attachment; filename="{filename}"'
         return resp
+
+
+@extend_schema(tags=["Platform · Settings"], summary="Company profile (name, address, TIN, contact) for documents")
+class CompanyProfileView(APIView):
+    """GET platform/company/ - what purchase orders and receipts print as the
+    company. Any staff member can read it (unlike the full settings, which need
+    settings & admin): only these document fields, nothing else from settings.
+    Edited in Settings -> All settings -> Company profile."""
+    authentication_classes = [StaffTokenAuthentication]
+    permission_classes = [IsStaff]
+
+    def get(self, request):
+        c = services.get_settings("company")
+        tax = services.get_settings("tax")
+        return Response({
+            "name": c.get("name") or "Ekatostore",
+            "address": c.get("address") or "",
+            "tin": c.get("tin") or tax.get("tin") or "",
+            "email": c.get("email") or "",
+            "phone": c.get("phone") or "",
+        })
+

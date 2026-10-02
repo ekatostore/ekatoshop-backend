@@ -109,7 +109,7 @@ _KEYS = [
      {"min": 1}),
     ("notifications", "otp_daily_cap", I, 2000, "Daily code SMS ceiling",
      {"min": 1, "help": "Above this, code SMSes pause for the day and staff are alerted."}),
-    ("company", "name", S, "ekatostore", "Company name", {"max_length": 120}),
+    ("company", "name", S, "Ekatostore", "Company name", {"max_length": 120, "help": "Printed on receipts and purchase orders."}),
     ("company", "terms_version", S, "2026-09", "Terms version",
      {"max_length": 20, "help": "Recorded with each sign-up's acceptance."}),
     ("company", "terms_url", S, "", "Terms URL", {"max_length": 255}),
