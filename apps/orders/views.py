@@ -605,7 +605,7 @@ class SavedCardView(APIView):
         from . import methods
         return Response(methods.list_methods(request.user))
 
-    @extend_schema(tags=["Shop · Orders"], summary="Make a method the default", responses=OpenApiTypes.OBJECT, request=OpenApiTypes.OBJECT)
+    @extend_schema(exclude=True)   # documented on payment-methods/{card_id}/ (SavedCardDetailView)
     def patch(self, request, card_id=None):
         from . import methods
         obj = methods.find(request.user, card_id)
@@ -615,7 +615,7 @@ class SavedCardView(APIView):
             methods.set_default(request.user, obj)
         return Response(methods.list_methods(request.user))
 
-    @extend_schema(tags=["Shop · Orders"], summary="Remove a saved method", responses=OpenApiTypes.OBJECT)
+    @extend_schema(exclude=True)   # documented on payment-methods/{card_id}/ (SavedCardDetailView)
     def delete(self, request, card_id=None):
         from . import methods
         obj = methods.find(request.user, card_id)
@@ -623,6 +623,25 @@ class SavedCardView(APIView):
             return api_error("not_found", "Unknown payment method.", 404)
         obj.delete()
         return Response(status=204)
+
+
+class SavedCardDetailView(SavedCardView):
+    """payment-methods/{card_id}/ - the same view, documented separately so the two
+    addresses get their own operation names (behaviour is SavedCardView's)."""
+
+    @extend_schema(exclude=True)
+    def get(self, request, card_id=None):
+        return super().get(request, card_id)
+
+    @extend_schema(tags=["Shop · Orders"], summary="Make a method the default", request=OpenApiTypes.OBJECT,
+                   responses=OpenApiTypes.OBJECT, operation_id="shop_payment_method_set_default")
+    def patch(self, request, card_id=None):
+        return super().patch(request, card_id)
+
+    @extend_schema(tags=["Shop · Orders"], summary="Remove a saved method", responses=OpenApiTypes.OBJECT,
+                   operation_id="shop_payment_method_remove")
+    def delete(self, request, card_id=None):
+        return super().delete(request, card_id)
 
 
 class AddMomoView(APIView):

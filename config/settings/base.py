@@ -208,6 +208,40 @@ SPECTACULAR_SETTINGS = {
         # kinds
         "SupplierPaymentKindEnum": "apps.fulfillment.enums.SupplierPaymentKind",
         "ProductMediaKindEnum": ["image", "doc"],
+        # Sets added since (drf-spectacular told them apart by values AND labels, so a
+        # plain ["en", "tw"] list and the labelled Language enum are separate sets).
+        # method
+        "CheckoutMethodEnum": ["card", "momo", "saved_card", "transfer"],
+        "StaffPaymentMethodEnum": ["momo", "cash", "payment_link"],
+        "SupplierPayMethodEnum": ["bank_wire", "alipay", "wechat", "cash", "other"],
+        "TwoFactorMethodEnum": ["authenticator", "sms"],
+        # provider
+        "MomoNetworkEnum": ["mtn", "vod", "atl"],
+        "MomoProviderNameEnum": ["MTN MoMo", "Telecel Cash", "AirtelTigo Money"],
+        "PayoutProviderEnum": ["paystack", "mtn_momo", "telecel_cash", "at_money"],
+        # channel
+        "PaystackChannelEnum": ["mobile_money", "bank", "card_hosted"],
+        "ContactChannelCodeEnum": ["sms", "push", "whatsapp", "email"],
+        "TestSendChannelEnum": ["sms", "whatsapp", "email"],
+        "BuyerMessageChannelEnum": ["whatsapp", "sms", "email", "push"],
+        "NudgeChannelEnum": ["whatsapp", "sms", "email"],
+        "NudgeChannelsEnum": ["whatsapp", "push", "sms", "email"],
+        "CodeChannelEnum": ["sms", "email"],
+        # mode
+        "ShipModeEnum": "apps.fulfillment.enums.ShipMode",
+        "ChannelSendModeEnum": [("all", "All messages"), ("receipts_only", "Receipts only")],
+        # language
+        "LanguageEnum": "apps.accounts.enums.Language",
+        "LanguageCodeEnum": ["en", "tw"],
+        # resolution
+        "RefundResolutionEnum": "apps.finance.enums.RefundResolution",
+        "ReconResolutionEnum": ["timing", "fee", "manual_payment", "duplicate", "write_off", "investigating", "other"],
+        # state
+        "TemplateStateEnum": "apps.notifications.enums.TemplateState",
+        "StepStateEnum": ["done", "current", "upcoming"],
+        "TierStateEnum": ["closed", "current", "upcoming"],
+        # tone (staff alerts and audit summaries)
+        "ToneEnum": [("good", "good"), ("warn", "warn"), ("bad", "bad"), ("info", "info"), ("neutral", "neutral")],
     },
 }
 

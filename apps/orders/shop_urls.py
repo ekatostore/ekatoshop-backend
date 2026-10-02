@@ -20,6 +20,6 @@ urlpatterns = [
          name="payment-method-verification"),
     path("payment-methods/verifications/<str:reference>/otp/",
          views.MethodVerificationView.as_view(), name="payment-method-verification-otp"),
-    path("payment-methods/<uuid:card_id>/", views.SavedCardView.as_view(),
+    path("payment-methods/<uuid:card_id>/", views.SavedCardDetailView.as_view(),
          name="payment-method-detail"),
 ] + router.urls

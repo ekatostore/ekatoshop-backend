@@ -478,7 +478,16 @@ class AuditExportView(APIView):
         return resp
 
 
-@extend_schema(tags=["Platform · Settings"], summary="Company profile (name, address, TIN, contact) for documents")
+class CompanyProfileSerializer(drf.Serializer):     # DRF's serializers are imported as `drf` here
+    name = drf.CharField()
+    address = drf.CharField(allow_blank=True)
+    tin = drf.CharField(allow_blank=True)
+    email = drf.CharField(allow_blank=True)
+    phone = drf.CharField(allow_blank=True)
+
+
+@extend_schema(tags=["Platform · Settings"], summary="Company profile (name, address, TIN, contact) for documents",
+               responses=CompanyProfileSerializer)
 class CompanyProfileView(APIView):
     """GET platform/company/ - what purchase orders and receipts print as the
     company. Any staff member can read it (unlike the full settings, which need
