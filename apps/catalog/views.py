@@ -9,7 +9,7 @@ RBAC via the Phase-1 area matrix:
 GET->view, POST->create, PUT/PATCH->edit, DELETE->edit, all enforced
 server-side and deny-by-default. Products and Suppliers soft-delete.
 """
-from drf_spectacular.utils import extend_schema
+from drf_spectacular.utils import OpenApiParameter, extend_schema, extend_schema_view
 from rest_framework import status, viewsets
 from rest_framework.decorators import action
 from rest_framework.exceptions import PermissionDenied
@@ -158,6 +158,9 @@ class CategoryViewSet(_StaffViewSet):
                                            many=True).data)
 
 
+@extend_schema_view(list=extend_schema(parameters=[OpenApiParameter(
+    "include_removed", bool, description="Also list removed (deactivated) suppliers. Off by default."),
+]))
 class SupplierViewSet(_SoftDeleteMixin, _StaffViewSet):
     required_area = "campaigns"
     queryset = Supplier.objects.prefetch_related("categories").all()
@@ -165,6 +168,18 @@ class SupplierViewSet(_SoftDeleteMixin, _StaffViewSet):
     filterset_fields = ["country", "is_active", "categories"]
     search_fields = ["company_name", "contact_person", "email"]
     ordering_fields = ["company_name", "on_time_rate", "created_at"]
+
+    def get_queryset(self):
+        """Lists and searches leave removed suppliers out, so no picker (new
+        campaign, manual PO, search) offers them. Ops' Suppliers tab asks for
+        them with ?include_removed=1; an explicit ?is_active= also wins. Opening
+        one supplier (edit, restore) always works."""
+        qs = super().get_queryset()
+        params = self.request.query_params
+        if (self.action == "list" and "is_active" not in params
+                and params.get("include_removed", "").lower() not in ("1", "true")):
+            qs = qs.filter(is_active=True)
+        return qs
 
     def destroy(self, request, *args, **kwargs):
         """Remove (deactivate) a supplier - refused while it has open purchase

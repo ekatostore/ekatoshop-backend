@@ -40,3 +40,18 @@ def test_a_supplier_with_open_purchase_orders_stays(api, owner, supplier, monkey
     assert "2 open purchase orders" in r.json()["detail"]
     supplier.refresh_from_db()
     assert supplier.is_active is True
+
+
+@pytest.mark.django_db
+def test_pickers_never_see_a_removed_supplier(api, owner, supplier):
+    removed = Supplier.objects.create(company_name="Guangzhou Washers Co (duplicate)", is_active=False)
+    api.force_authenticate(user=owner)
+
+    def names(query=""):
+        data = api.get(f"{URL}{query}").json()
+        return {s["company_name"] for s in (data["results"] if isinstance(data, dict) else data)}
+
+    assert removed.company_name not in names()                       # list
+    assert removed.company_name not in names("?search=Guangzhou")    # the pickers' search
+    assert removed.company_name in names("?include_removed=1")       # Ops > Suppliers > Show removed
+    assert api.get(f"{URL}{removed.id}/").status_code == 200         # still openable, so it can be restored
