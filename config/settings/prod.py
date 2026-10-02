@@ -103,10 +103,16 @@ if SENTRY_DSN.startswith(("https://", "http://")):
     from sentry_sdk.integrations.celery import CeleryIntegration
     from sentry_sdk.integrations.django import DjangoIntegration
 
+    from sentry_sdk.integrations.logging import ignore_logger
+
+    # Bots probing with made-up Host headers are rejected by Django - not our bug.
+    ignore_logger("django.security.DisallowedHost")
     sentry_sdk.init(
         dsn=SENTRY_DSN,
         integrations=[DjangoIntegration(), CeleryIntegration()],
         environment=env("SENTRY_ENVIRONMENT", default="production"),  # noqa: F405
+        # Render sets RENDER_GIT_COMMIT: each error shows which deploy it came from.
+        release=env("RENDER_GIT_COMMIT", default=None) or None,  # noqa: F405
         traces_sample_rate=env.float("SENTRY_TRACES_SAMPLE_RATE", default=0.0),  # noqa: F405
         send_default_pii=False,   # customers' phone numbers and emails stay out of Sentry
     )

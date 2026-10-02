@@ -12,6 +12,7 @@ Only for jobs the scheduler runs - nothing calls these directly.
 """
 import functools
 import logging
+import time
 
 from django.conf import settings
 from django.core.cache import cache
@@ -19,10 +20,21 @@ from django.core.cache import cache
 logger = logging.getLogger("ekatostore.scheduling")
 
 
+HEARTBEAT_KEY = "heartbeat:scheduler"
+
+
+def scheduler_heartbeat() -> float | None:
+    """When a scheduled job last started (epoch seconds), or None. Read by /health/deep/."""
+    value = cache.get(HEARTBEAT_KEY)
+    return float(value) if value is not None else None
+
+
 def scheduled_once(window: int):
     def decorate(fn):
         @functools.wraps(fn)
         def run(*args, **kwargs):
+            # Proof of life for /health/deep/: the scheduler sent us something just now.
+            cache.set(HEARTBEAT_KEY, time.time(), timeout=24 * 3600)
             if getattr(settings, "SCHEDULED_TASK_LOCKS", True):
                 key = f"scheduled-once:{fn.__module__}.{fn.__name__}"
                 if not cache.add(key, 1, timeout=window):

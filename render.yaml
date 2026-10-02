@@ -159,3 +159,6 @@ services:
         fromService: { type: web, name: ekatostore-api, envVarKey: RESEND_API_KEY }
       - key: SAILUP_API_KEY
         fromService: { type: web, name: ekatostore-api, envVarKey: SAILUP_API_KEY }
+      # Optional - errors in background jobs go to Sentry too. Same value as the API's.
+      - key: SENTRY_DSN
+        sync: false
