@@ -2,6 +2,7 @@ from drf_spectacular.types import OpenApiTypes
 from drf_spectacular.utils import extend_schema_field
 from rest_framework import serializers
 
+from apps.notifications.enums import Channel as CommsChannel   # labelled: matches CommsChannelEnum in the API docs
 from . import enums
 from .models import PurchaseOrder, PurchaseOrderLine, SupplierPayment
 
@@ -259,7 +260,7 @@ class TrackingRowSerializer(serializers.Serializer):
 class ImportTrackingSerializer(serializers.Serializer):
     rows = TrackingRowSerializer(many=True, required=False)
     notify_channels = serializers.ListField(
-        child=serializers.ChoiceField(choices=["sms", "push", "whatsapp", "email"]),
+        child=serializers.ChoiceField(choices=CommsChannel.choices),
         required=False, allow_null=True, default=None, allow_empty=True)
 
 
@@ -282,7 +283,7 @@ class AdvanceStageSerializer(serializers.Serializer):
     warehouse_location = serializers.CharField(required=False, allow_blank=True, default="",
                                                max_length=60)
     notify_channels = serializers.ListField(
-        child=serializers.ChoiceField(choices=["sms", "push", "whatsapp", "email"]),
+        child=serializers.ChoiceField(choices=CommsChannel.choices),
         required=False, allow_null=True, default=None, allow_empty=True,
         help_text="Omit: the stage template's channels. []: don't message buyers.")
 

@@ -2,6 +2,7 @@ from drf_spectacular.types import OpenApiTypes
 from drf_spectacular.utils import extend_schema_field, extend_schema_serializer
 from rest_framework import serializers
 
+from apps.notifications.enums import Channel as CommsChannel   # labelled: matches CommsChannelEnum in the API docs
 from .models import Campaign, CampaignImage, CampaignTier, FxRate
 
 
@@ -340,7 +341,7 @@ class CampaignStatsResponse(serializers.Serializer):
 class NudgeRequestSerializer(serializers.Serializer):
     template = serializers.CharField(default="campaign_nudge")
     channels = serializers.ListField(
-        child=serializers.ChoiceField(choices=["sms", "push", "whatsapp", "email"]),   # same order as CommsChannelEnum
+        child=serializers.ChoiceField(choices=CommsChannel.choices),
         allow_empty=False)
     audience = serializers.ChoiceField(
         choices=["participants", "saved", "category_list"], default="participants")

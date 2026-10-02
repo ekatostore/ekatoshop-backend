@@ -13,6 +13,8 @@ from drf_spectacular.utils import extend_schema
 from rest_framework import serializers, status
 from rest_framework.permissions import AllowAny
 from rest_framework.response import Response
+from apps.notifications.enums import Channel as CommsChannel   # labelled: matches CommsChannelEnum in the API docs
+from apps.accounts.enums import Language as LanguageChoice   # labelled: matches LanguageEnum in the API docs
 from apps.common.throttles import ScopedRateThrottle
 from rest_framework.views import APIView
 
@@ -98,9 +100,9 @@ class _Signup(serializers.Serializer):
     momo_payout_number = serializers.CharField(max_length=20, required=False, allow_blank=True)
     email = serializers.EmailField(required=False, allow_blank=True)
     password = serializers.CharField(required=False, allow_blank=True, write_only=True)
-    preferred_channel = serializers.ChoiceField(choices=["sms", "push", "whatsapp", "email"],
+    preferred_channel = serializers.ChoiceField(choices=CommsChannel.choices,
                                                 default="sms")
-    language = serializers.ChoiceField(choices=["en", "tw"], default="en")
+    language = serializers.ChoiceField(choices=LanguageChoice.choices, default="en")
     referral_code = serializers.CharField(required=False, allow_blank=True, default="")
     accepted_terms = serializers.BooleanField()
     marketing_whatsapp_opt_in = serializers.BooleanField(required=False, default=False)
@@ -529,9 +531,9 @@ class CustomerPasswordResetConfirmView(_Public):
 class _MePatch(serializers.Serializer):
     full_name = serializers.CharField(max_length=120, required=False)
     email = serializers.EmailField(required=False, allow_blank=True)
-    preferred_channel = serializers.ChoiceField(choices=["sms", "push", "whatsapp", "email"],
+    preferred_channel = serializers.ChoiceField(choices=CommsChannel.choices,
                                                 required=False)
-    language = serializers.ChoiceField(choices=["en", "tw"], required=False)
+    language = serializers.ChoiceField(choices=LanguageChoice.choices, required=False)
     marketing_whatsapp_opt_in = serializers.BooleanField(required=False)
     avatar_url = serializers.CharField(required=False, allow_blank=True, max_length=500,
                                        help_text="From shop/uploads/sign {purpose: avatars}; '' removes it.")

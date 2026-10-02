@@ -18,6 +18,7 @@ from .auth import StaffTokenAuthentication
 from .models import StaffLoginAttempt, StaffSession, StaffUser
 from .permissions import IsStaff, has_area_permission
 from .views_auth import _session_payload, mask_phone
+from apps.accounts.enums import Language as LanguageChoice   # labelled: matches LanguageEnum in the API docs
 from apps.common.links import staff_link
 
 BACKUP_CODES_TOTAL = 10
@@ -117,7 +118,7 @@ class _AccountIn(serializers.Serializer):
     full_name = serializers.CharField(required=False, max_length=120)
     email = serializers.EmailField(required=False)
     phone = serializers.CharField(required=False, allow_blank=True, max_length=20)
-    language = serializers.ChoiceField(choices=["en", "tw"], required=False)
+    language = serializers.ChoiceField(choices=LanguageChoice.choices, required=False)
     timezone = serializers.CharField(required=False, max_length=40)
     avatar_url = serializers.CharField(required=False, allow_blank=True, max_length=500,
                                        help_text="From platform/uploads/sign {folder: avatars}; '' removes it.")

@@ -124,6 +124,9 @@ services:
     plan: starter
     region: frankfurt
     buildCommand: pip install --upgrade pip && pip install -r requirements/prod.txt -c requirements/constraints.txt
+    # The API runs migrate in its own pre-deploy step; wait for it, so the new
+    # worker (and the scheduler inside it) never starts on an out-of-date database.
+    preDeployCommand: python manage.py wait_for_migrations --timeout 600
     # -B runs Celery beat (the scheduler) inside this worker, saving a service.
     # So this worker must stay at ONE instance: a second one would start a
     # second scheduler and every scheduled job would run twice. To scale the

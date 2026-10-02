@@ -2,6 +2,7 @@ from drf_spectacular.types import OpenApiTypes
 from drf_spectacular.utils import extend_schema_field, extend_schema_serializer
 from rest_framework import serializers
 
+from apps.notifications.enums import Channel as CommsChannel   # labelled: matches CommsChannelEnum in the API docs
 from .models import ProductRequest, Referral, RestockSubscription, SavedCampaign
 
 
@@ -319,7 +320,7 @@ class CustomerDetailSerializer(CustomerListSerializer):
 
 
 class MessageBuyerSerializer(serializers.Serializer):
-    channel = serializers.ChoiceField(choices=["sms", "push", "whatsapp", "email"])   # same order as CommsChannelEnum
+    channel = serializers.ChoiceField(choices=CommsChannel.choices)
     body = serializers.CharField(max_length=2000)
     subject = serializers.CharField(required=False, allow_blank=True, default="",
                                     max_length=160, help_text="Email only.")

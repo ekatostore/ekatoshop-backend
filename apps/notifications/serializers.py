@@ -1,5 +1,6 @@
 from rest_framework import serializers
 
+from apps.notifications.enums import Channel as CommsChannel   # labelled: matches CommsChannelEnum in the API docs
 from .models import (
     MessageTemplate,
     MessageTemplateTranslation,
@@ -47,7 +48,7 @@ class TemplateTestSerializer(serializers.Serializer):
 
 
 class TemplatePreviewSerializer(serializers.Serializer):
-    channel = serializers.ChoiceField(choices=["sms", "push", "whatsapp", "email"])
+    channel = serializers.ChoiceField(choices=CommsChannel.choices)
     language = serializers.CharField(required=False, default="en", max_length=8)
     body = serializers.CharField(required=False, allow_blank=True, allow_null=True,
                                  default=None)
