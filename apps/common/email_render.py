@@ -9,7 +9,7 @@ Pure Python - no Django - so it's easy to test and to preview
         title="Reset your password",
         preheader="Choose a new password - this link works once, for 30 minutes.",
         blocks=[p("We got a request…"), button("Choose a new password", url), note("Didn't ask?…")],
-        footer=Footer(reason="…", help_url="https://ekatostore.co/support"),
+        footer=Footer(reason="…", help_url="https://ekatostore.com/support"),
     )
 
 Email-client rules followed here: tables for layout, inline styles on every

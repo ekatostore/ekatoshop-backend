@@ -316,7 +316,7 @@ CLOUDINARY_API_SECRET = env("CLOUDINARY_API_SECRET", default="")
 CLOUDINARY_UPLOAD_FOLDER = env("CLOUDINARY_UPLOAD_FOLDER", default="ekatostore")
 
 # Public storefront origin — used to build short share links / fliers.
-PUBLIC_SHOP_URL = env("PUBLIC_SHOP_URL", default="https://ekatostore.co")
+PUBLIC_SHOP_URL = env("PUBLIC_SHOP_URL", default="https://ekatostore.com")
 VAT_RATE_PERCENT = 15  # included in price; snapshot on the order
 
 # --- Refund policy (Phase 7) ---------------------------------------------
@@ -413,11 +413,11 @@ MAXMIND_LICENSE_KEY = env("MAXMIND_LICENSE_KEY", default="")
 # Google sign-in: the OAuth client IDs whose ID tokens we accept (web, Android, iOS).
 GOOGLE_OAUTH_CLIENT_IDS = env.list("GOOGLE_OAUTH_CLIENT_IDS", default=[])
 # Android WebOTP / SMS autofill: the shop host for this environment, e.g.
-# shop.ekatostore.co. When set, code SMSes end with "@<host> #<code>".
+# shop.ekatostore.com. When set, code SMSes end with "@<host> #<code>".
 OTP_WEB_OTP_HOST = env("OTP_WEB_OTP_HOST", default="")
 
 # --- Cloudflare Turnstile (code-sending challenge) ----------------------------
 TURNSTILE_SECRET_KEY = env("TURNSTILE_SECRET_KEY", default="")   # empty = challenge off
 TURNSTILE_SITE_KEY = env("TURNSTILE_SITE_KEY", default="")       # public; echoed in 428s and shop/config
-# Hostnames a token may come from, e.g. ekatostore.co,www.ekatostore.co (empty = don't check)
+# Hostnames a token may come from, e.g. ekatostore.com,www.ekatostore.com (empty = don't check)
 TURNSTILE_HOSTNAMES = env.list("TURNSTILE_HOSTNAMES", default=[])

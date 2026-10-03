@@ -4,7 +4,7 @@ from datetime import datetime
 from . import emails
 from .email_render import Footer, render
 
-SITE = "https://ekatostore.co"
+SITE = "https://ekatostore.com"
 
 FOOTERS = {
     "customer": Footer(
@@ -39,7 +39,7 @@ def samples():
         "staff-password-changed": emails.staff_password_changed("30 Sep 2026, 14:20", f"{SITE}/ops/account", others_signed_out=2),
         "staff-new-sign-in": emails.staff_new_sign_in("Chrome on Windows", "Kumasi, Ghana", "102.176.4.18", "30 Sep 2026, 11:52", f"{SITE}/ops/account"),
         "supplier-purchase-order": emails.purchase_order("PO-2041-01", "Ekatostore", rows=[("Product", "HP 250 G9 laptop"), ("Quantity", "100 units"), ("Total", "¥182,400.00"), ("Incoterm", "FOB Shenzhen"), ("Payment terms", "30% deposit"), ("Ship by", "15 Oct 2026")]),
-        "notification": emails.generic("Your order has left Tema", "Good news - order KG-10472 cleared customs and is on its way to you.\n\nTrack it: https://ekatostore.co/orders/7a1c/tracking"),
+        "notification": emails.generic("Your order has left Tema", "Good news - order KG-10472 cleared customs and is on its way to you.\n\nTrack it: https://ekatostore.com/orders/7a1c/tracking"),
     }
 
 

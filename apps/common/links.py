@@ -1,7 +1,7 @@
 """
 Links to the frontend, built in one place so emails always match real pages.
 
-FRONTEND_STAFF_URL is the site address ("https://ekatostore.co" or
+FRONTEND_STAFF_URL is the site address ("https://ekatostore.com" or
 "http://localhost:3000"). If someone sets it with "/ops" on the end, that's
 handled too - staff pages always get exactly one "/ops".
 """

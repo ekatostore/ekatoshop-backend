@@ -157,7 +157,7 @@ def init_paystack(payment, email):
     """Initialise the Paystack transaction for a pending payment."""
     from . import paystack
     data = paystack.initialize_transaction(
-        email=email or "buyer@ekatostore.co",
+        email=email or "buyer@ekatostore.com",
         amount_pesewas=int(to_money(payment.amount) * 100),
         reference=payment.paystack_reference,
         channel=payment.channel if payment.channel != enums.PaymentChannel.CARD_HOSTED else None,

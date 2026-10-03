@@ -36,7 +36,7 @@ def momo_provider_code(phone):
 
 
 def _email(customer):
-    return customer.email or f"{customer.phone.lstrip('+')}@buyers.ekatostore.co"
+    return customer.email or f"{customer.phone.lstrip('+')}@buyers.ekatostore.com"
 
 
 def _pesewas(amount):

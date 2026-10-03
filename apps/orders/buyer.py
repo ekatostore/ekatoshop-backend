@@ -267,7 +267,7 @@ def receipt_pdf(o):
         "phone": company.get("support_phone") or company.get("phone") or None,
         "whatsapp": company.get("support_whatsapp") or None,
     }
-    site = (getattr(dj_settings, "PUBLIC_SHOP_URL", "") or "https://ekatostore.co").split("://", 1)[-1].rstrip("/")
+    site = (getattr(dj_settings, "PUBLIC_SHOP_URL", "") or "https://ekatostore.com").split("://", 1)[-1].rstrip("/")
     method = (r.get("payment") or {}).get("method")
     pdf = draw_receipt(r, payment_label=payment_method_label(method) if method else None, support=support, site=site)
     return pdf, f"receipt-{o.code}.pdf"

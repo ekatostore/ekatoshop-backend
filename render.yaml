@@ -26,27 +26,32 @@ envVarGroups:
       # Write log lines straight away (no output buffering) so they reach Render's logs.
       - key: PYTHONUNBUFFERED
         value: "1"
-      # Your API's custom domain (Render's own *.onrender.com host is added automatically).
+      # Main domain: ekatostore.com. The old .co API host keeps working so
+      # webhooks (Paystack, Resend, Sailup) still arrive until each dashboard
+      # points at api.ekatostore.com - they POST, and don't follow redirects.
+      # (Render's own *.onrender.com host is added automatically.)
       - key: DJANGO_ALLOWED_HOSTS
-        value: api.ekatostore.co
+        value: api.ekatostore.com,api.ekatostore.co
       - key: CSRF_TRUSTED_ORIGINS
-        value: https://api.ekatostore.co
+        value: https://api.ekatostore.com,https://api.ekatostore.co
       - key: CORS_ALLOWED_ORIGINS
-        value: https://ekatostore.co,https://www.ekatostore.co
+        value: https://ekatostore.com,https://www.ekatostore.com,https://ekatostore.co,https://www.ekatostore.co
       - key: PUBLIC_SHOP_URL
-        value: https://ekatostore.co
+        value: https://ekatostore.com
       - key: FRONTEND_STAFF_URL
-        value: https://ekatostore.co
+        value: https://ekatostore.com
       - key: PAYSTACK_CALLBACK_URL
-        value: https://ekatostore.co/checkout/callback
+        value: https://ekatostore.com/checkout/callback
+      # Email still sends from the .co subdomain Resend verified; moving it is a separate step.
       - key: DEFAULT_FROM_EMAIL
         value: Ekatostore <no-reply@notifications.ekatostore.co>
       - key: SAILUP_SENDER_ID
         value: Ekatostore
+      # Codes in texts end "@ekatostore.com #123456" so phones offer to fill them in.
       - key: OTP_WEB_OTP_HOST
-        value: ekatostore.co
+        value: ekatostore.com
       - key: TURNSTILE_HOSTNAMES
-        value: ekatostore.co,www.ekatostore.co
+        value: ekatostore.com,www.ekatostore.com,ekatostore.co,www.ekatostore.co
       # Render's private network: requests from the frontend (and Render's proxy)
       # arrive from 10.x addresses, so their X-Forwarded-For carries the real buyer IP.
       - key: TRUSTED_PROXY_IPS

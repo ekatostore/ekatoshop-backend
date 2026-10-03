@@ -69,7 +69,7 @@ def _mark(c, x, y, unit):
         c.roundRect(x, top - bar, unit * w, bar, r, stroke=0, fill=1)
 
 
-def draw_receipt(r: dict, *, payment_label: str | None = None, support: dict | None = None, site: str = "ekatostore.co") -> bytes:
+def draw_receipt(r: dict, *, payment_label: str | None = None, support: dict | None = None, site: str = "ekatostore.com") -> bytes:
     """r: the dict from buyer.receipt(); support: {"email", "phone", "whatsapp"} (any may be blank)."""
     from reportlab.lib.pagesizes import A4
     from reportlab.pdfgen import canvas

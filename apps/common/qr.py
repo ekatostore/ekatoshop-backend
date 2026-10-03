@@ -8,7 +8,7 @@ codewords, add Reed-Solomon error correction per block, interleave, draw the
 fixed patterns, place the data in the zig-zag order, then keep whichever of the
 8 masks scores best for readability.
 
-    qr_matrix("https://ekatostore.co/c/2041?ref=AMA") -> list of rows of bools (True = dark)
+    qr_matrix("https://ekatostore.com/c/2041?ref=AMA") -> list of rows of bools (True = dark)
     qr_image(text, box=10) -> a Pillow image with the standard 4-module quiet zone
 """
 
