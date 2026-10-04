@@ -44,7 +44,7 @@ envVarGroups:
         value: https://ekatostore.com/checkout/callback
       # Email still sends from the .co subdomain Resend verified; moving it is a separate step.
       - key: DEFAULT_FROM_EMAIL
-        value: Ekatostore <no-reply@notifications.ekatostore.co>
+        value: Ekatostore <no-reply@notifications.ekatostore.com>
       - key: SAILUP_SENDER_ID
         value: Ekatostore
       # Codes in texts end "@ekatostore.com #123456" so phones offer to fill them in.
