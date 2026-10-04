@@ -285,7 +285,7 @@ EMAIL_BACKEND = env(
     "EMAIL_BACKEND",
     default="apps.common.email_backends.ResendEmailBackend" if RESEND_API_KEY else "django.core.mail.backends.console.EmailBackend",
 )
-DEFAULT_FROM_EMAIL = env("DEFAULT_FROM_EMAIL", default="Ekatostore <no-reply@ekatostore.co>")
+DEFAULT_FROM_EMAIL = env("DEFAULT_FROM_EMAIL", default="Ekatostore <no-reply@notifications.ekatostore.com>")
 
 # ---- Notification channels ----
 # A channel without a provider (WhatsApp, push - or email/SMS with no API key)
