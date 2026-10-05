@@ -69,6 +69,10 @@ def publish(campaign, actor):
     campaign.save(update_fields=[
         "fx_rate", "landed_cost_ghs", "original_deadline", "status",
         "published_at", "updated_at"])
+    # Buyers whose request this campaign came from: "a group buy for your request is open".
+    from apps.engagement.requests import notify_for_campaign
+    notify_for_campaign(campaign)
+
     from apps.platform.services import record_audit
     record_audit("campaign_published", actor=actor, target_type="campaign",
                  target_ref=campaign.code, target_id=campaign.id)
@@ -544,3 +548,20 @@ def render_flier_png(campaign, link=None):
     )
 
 
+def moq_queue_count():
+    """Campaigns waiting in Ops > MOQ actions - the SAME rules as that page:
+    live / closing / target met, reached MOQ, no purchase order yet, and at
+    least one paid order (held) waiting on it. The sidebar badge uses this, so
+    it can't show "1" over an empty page (e.g. once the PO is raised)."""
+    from django.db.models import Exists, F, OuterRef
+
+    from apps.fulfillment.models import PurchaseOrder
+    from apps.orders.models import Order
+
+    held = Order.objects.filter(campaign=OuterRef("pk"), status="awaiting_moq", escrow_state="held")
+    return (Campaign.objects
+            .filter(status__in=[S.LIVE, S.CLOSING, S.TARGET_MET], moq_target__gt=0,
+                    committed_units__gte=F("moq_target"))
+            .filter(Exists(held))
+            .exclude(Exists(PurchaseOrder.objects.filter(campaign=OuterRef("pk"))))
+            .count())

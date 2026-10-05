@@ -405,6 +405,9 @@ class _NewTierSerializer(serializers.Serializer):
 
 
 class CampaignCreateSerializer(serializers.ModelSerializer):
+    source_request = serializers.UUIDField(
+        required=False, allow_null=True, write_only=True,
+        help_text="The buyer request this campaign was made from: links its demand group straight away (draft or live).")
     # Amounts typed by staff ("24,999", "¥ 24,999.00") are accepted - see apps/common/drf_fields.py.
     serializer_field_mapping = lenient_decimal_mapping()
 
@@ -418,4 +421,4 @@ class CampaignCreateSerializer(serializers.ModelSerializer):
                   "moq_target", "per_buyer_cap", "deadline", "keep_selling_after_moq",
                   "landed_cost_cny", "landed_cost_ghs", "fx_rate",
                   "supplier_unit_cost_cny", "variant_label",
-                  "supplier_product_url", "tiers", "image_urls"]
+                  "supplier_product_url", "tiers", "image_urls", "source_request"]

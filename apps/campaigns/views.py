@@ -269,6 +269,12 @@ class CampaignViewSet(_StaffViewSet):
     def audiences(self, request, pk=None):
         return Response(services.audience_rows(self.get_object()))
 
+    @extend_schema(tags=["Campaigns"], summary="How many campaigns wait in MOQ actions (the sidebar badge)",
+                   responses=OpenApiTypes.OBJECT)
+    @action(detail=False, methods=["get"], url_path="moq-queue/count")
+    def moq_queue_count(self, request):
+        return Response({"count": services.moq_queue_count()})
+
     @extend_schema(tags=["Campaigns"], summary="Download a campaign flier (PNG)",
                    responses={200: OpenApiResponse(OpenApiTypes.BINARY,
                                                    description="image/png flier")})
@@ -288,6 +294,7 @@ class CampaignViewSet(_StaffViewSet):
         data = dict(ser.validated_data)
         tiers = data.pop("tiers", [])
         image_urls = data.pop("image_urls", [])
+        source_request = data.pop("source_request", None)
         with transaction.atomic():
             campaign = None
             for _ in range(3):  # tolerate a rare code collision
@@ -304,6 +311,9 @@ class CampaignViewSet(_StaffViewSet):
                 CampaignTier.objects.create(campaign=campaign, **t)
             for i, url in enumerate(image_urls):
                 CampaignImage.objects.create(campaign=campaign, url=url, sort_order=i)
+            if source_request:
+                from apps.engagement.requests import link_campaign
+                link_campaign(source_request, campaign)
         campaign = self.get_queryset().get(pk=campaign.pk)
         return Response(CampaignAdminSerializer(campaign).data, status=201)
 

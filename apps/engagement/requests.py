@@ -197,3 +197,40 @@ def notify_requesters(h):
                       "link_type": "campaign", "link_id": c.id})
         n += int(made)
     return n
+
+
+def link_campaign(request_id, campaign):
+    """A campaign made from a request (draft or live): link the whole demand
+    group and mark it "Campaign open", so it leaves the active queue (and the
+    sidebar count) straight away. Buyers are told only once it goes live -
+    notify_requesters does nothing for a draft; publish() calls
+    notify_for_campaign. Returns False for an unknown request (never blocks
+    creating the campaign)."""
+    from django.core.exceptions import ValidationError as DjangoValidationError
+
+    from .models import ProductRequest
+    try:
+        req = ProductRequest.objects.select_related("group").get(pk=request_id)
+    except (ProductRequest.DoesNotExist, ValueError, DjangoValidationError):
+        return False
+    h = head(req)
+    h.campaign = campaign
+    h.status = "seeded"
+    h.save(update_fields=["campaign", "status", "updated_at"])
+    ProductRequest.objects.filter(group=h).update(status="seeded", campaign=campaign)
+    notify_requesters(h)
+    return True
+
+
+def notify_for_campaign(campaign):
+    """The campaign just went live: tell everyone whose request it came from (once each)."""
+    from .models import ProductRequest
+    return sum(notify_requesters(h) for h in ProductRequest.objects.filter(campaign=campaign, group__isnull=True))
+
+
+def release_requests_of(campaign):
+    """The campaign is being deleted: its requests go back to "Gauging demand"
+    (the link itself is cleared by SET_NULL) instead of staying hidden as
+    "Campaign open" with no campaign."""
+    from .models import ProductRequest
+    return ProductRequest.objects.filter(campaign=campaign, status="seeded").update(status="gauging")
