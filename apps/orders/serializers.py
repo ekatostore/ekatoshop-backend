@@ -3,6 +3,7 @@ from drf_spectacular.types import OpenApiTypes
 from drf_spectacular.utils import extend_schema_field
 from rest_framework import serializers
 
+from apps.common.drf_fields import LenientDecimalField
 from . import enums
 from .models import Order, OrderEvent, Payment
 
@@ -16,7 +17,7 @@ class CheckoutSerializer(serializers.Serializer):
                                        help_text="A saved address; sets ship_to and delivery fee.")
     region = serializers.CharField(required=False, allow_blank=True, max_length=60)
     ship_to = serializers.DictField(required=False)
-    expected_total = serializers.DecimalField(
+    expected_total = LenientDecimalField(
         max_digits=14, decimal_places=2, required=False, allow_null=True,
         help_text="The quote's total; 409 quote_changed if the server's differs.")
     method = serializers.ChoiceField(choices=["card", "momo", "saved_card", "transfer"],
@@ -35,7 +36,7 @@ class CheckoutSerializer(serializers.Serializer):
                                      required=False, allow_blank=True)
     device = serializers.ChoiceField(choices=["android", "ios", "web"], required=False,
                                      allow_blank=True)
-    delivery_fee = serializers.DecimalField(max_digits=14, decimal_places=2, required=False,
+    delivery_fee = LenientDecimalField(max_digits=14, decimal_places=2, required=False,
                                             allow_null=True,
                                             help_text="Ignored - the server computes it.")
 
@@ -348,7 +349,7 @@ class OrderFacetsResponse(serializers.Serializer):
 
 
 class RecordManualPaymentSerializer(serializers.Serializer):
-    amount = serializers.DecimalField(max_digits=14, decimal_places=2, required=False,
+    amount = LenientDecimalField(max_digits=14, decimal_places=2, required=False,
                                       help_text="Defaults to the order total.")
     channel = serializers.ChoiceField(choices=enums.PaymentChannel.choices, required=False,
                                       default=enums.PaymentChannel.MOBILE_MONEY)

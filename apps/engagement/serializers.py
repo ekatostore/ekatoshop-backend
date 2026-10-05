@@ -2,6 +2,7 @@ from drf_spectacular.types import OpenApiTypes
 from drf_spectacular.utils import extend_schema_field, extend_schema_serializer
 from rest_framework import serializers
 
+from apps.common.drf_fields import LenientDecimalField
 from apps.notifications.enums import Channel as CommsChannel   # labelled: matches CommsChannelEnum in the API docs
 from .models import ProductRequest, Referral, RestockSubscription, SavedCampaign
 
@@ -104,8 +105,8 @@ class ReferralSerializer(serializers.ModelSerializer):
 class WalletTxnSerializer(serializers.Serializer):
     posted_at = serializers.DateTimeField()
     description = serializers.CharField()
-    debit = serializers.DecimalField(max_digits=14, decimal_places=2)
-    credit = serializers.DecimalField(max_digits=14, decimal_places=2)
+    debit = LenientDecimalField(max_digits=14, decimal_places=2)
+    credit = LenientDecimalField(max_digits=14, decimal_places=2)
 
 
 from .models import CustomerNote, SupportMessage, SupportThread  # noqa: E402
@@ -175,8 +176,8 @@ class ConsumePayoutSerializer(serializers.Serializer):
 
 class CustomerListSerializer(serializers.ModelSerializer):
     order_count = serializers.IntegerField(read_only=True)
-    lifetime_value = serializers.DecimalField(max_digits=16, decimal_places=2, read_only=True)
-    held_funds = serializers.DecimalField(max_digits=16, decimal_places=2, read_only=True)
+    lifetime_value = LenientDecimalField(max_digits=16, decimal_places=2, read_only=True)
+    held_funds = LenientDecimalField(max_digits=16, decimal_places=2, read_only=True)
 
     class Meta:
         from apps.accounts.models import Customer

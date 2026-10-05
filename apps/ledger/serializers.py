@@ -1,5 +1,6 @@
 from rest_framework import serializers
 
+from apps.common.drf_fields import LenientDecimalField
 from .models import JournalEntry, JournalLine, LedgerAccount
 
 
@@ -36,6 +37,6 @@ class AccountBalanceSerializer(serializers.Serializer):
     name = serializers.CharField()
     type = serializers.CharField()
     currency = serializers.CharField()
-    debit_total = serializers.DecimalField(max_digits=16, decimal_places=2)
-    credit_total = serializers.DecimalField(max_digits=16, decimal_places=2)
-    balance = serializers.DecimalField(max_digits=16, decimal_places=2)
+    debit_total = LenientDecimalField(max_digits=16, decimal_places=2)
+    credit_total = LenientDecimalField(max_digits=16, decimal_places=2)
+    balance = LenientDecimalField(max_digits=16, decimal_places=2)

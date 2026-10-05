@@ -3,6 +3,7 @@ from drf_spectacular.types import OpenApiTypes
 from drf_spectacular.utils import extend_schema_field
 from rest_framework import serializers
 
+from apps.common.drf_fields import LenientDecimalField
 from . import enums
 from .models import Refund, Transfer
 
@@ -153,8 +154,8 @@ class ResolveRefundSerializer(serializers.Serializer):
 
 
 class OwnerSweepSerializer(serializers.Serializer):
-    amount = serializers.DecimalField(max_digits=14, decimal_places=2)
-    fee = serializers.DecimalField(max_digits=14, decimal_places=2, required=False, default="8.00")
+    amount = LenientDecimalField(max_digits=14, decimal_places=2)
+    fee = LenientDecimalField(max_digits=14, decimal_places=2, required=False, default="8.00")
 
 
 class CancelOrderSerializer(serializers.Serializer):
@@ -173,8 +174,8 @@ class SettlementSerializer(serializers.ModelSerializer):
 
 class SettlementInputSerializer(serializers.Serializer):
     paystack_settlement_id = serializers.CharField()
-    amount = serializers.DecimalField(max_digits=14, decimal_places=2)
-    fees_deducted = serializers.DecimalField(max_digits=14, decimal_places=2,
+    amount = LenientDecimalField(max_digits=14, decimal_places=2)
+    fees_deducted = LenientDecimalField(max_digits=14, decimal_places=2,
                                              required=False, default=0)
     settled_at = serializers.DateTimeField()
     destination = serializers.CharField(required=False, allow_blank=True,
@@ -201,7 +202,7 @@ class ReconciliationRunSerializer(serializers.ModelSerializer):
 
 class _StatementLineSerializer(serializers.Serializer):
     reference = serializers.CharField()
-    amount = serializers.DecimalField(max_digits=14, decimal_places=2)
+    amount = LenientDecimalField(max_digits=14, decimal_places=2)
 
 
 class ReconcileInputSerializer(serializers.Serializer):

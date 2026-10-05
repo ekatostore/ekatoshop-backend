@@ -2,6 +2,7 @@ from drf_spectacular.types import OpenApiTypes
 from drf_spectacular.utils import extend_schema_field
 from rest_framework import serializers
 
+from apps.common.drf_fields import LenientDecimalField
 from apps.notifications.enums import Channel as CommsChannel   # labelled: matches CommsChannelEnum in the API docs
 from . import enums
 from .models import PurchaseOrder, PurchaseOrderLine, SupplierPayment
@@ -76,7 +77,7 @@ class ManualPOLineSerializer(serializers.Serializer):
     product = serializers.UUIDField(required=False, allow_null=True, default=None)
     description = serializers.CharField(required=False, allow_blank=True, default="",
                                         max_length=255)
-    unit_cost_cny = serializers.DecimalField(max_digits=14, decimal_places=2, required=False,
+    unit_cost_cny = LenientDecimalField(max_digits=14, decimal_places=2, required=False,
                                              allow_null=True, default=None,
                                              help_text="Defaults to the product's supplier cost.")
     quantity = serializers.IntegerField(min_value=1)
@@ -86,7 +87,7 @@ class ManualPOSerializer(serializers.Serializer):
     supplier = serializers.UUIDField()
     campaign = serializers.UUIDField(required=False, allow_null=True, default=None)
     lines = ManualPOLineSerializer(many=True, min_length=1)
-    deposit_pct = serializers.DecimalField(max_digits=5, decimal_places=2, required=False,
+    deposit_pct = LenientDecimalField(max_digits=5, decimal_places=2, required=False,
                                            allow_null=True, default=None)
     incoterm = serializers.CharField(required=False, allow_null=True, default=None, max_length=64)
     payment_terms = serializers.CharField(required=False, allow_null=True, default=None,
@@ -142,9 +143,9 @@ class AdvancePOStageSerializer(serializers.Serializer):
 
 class SupplierPaymentInputSerializer(serializers.Serializer):
     kind = serializers.ChoiceField(choices=enums.SupplierPaymentKind.choices)
-    amount = serializers.DecimalField(max_digits=14, decimal_places=2, required=False,
+    amount = LenientDecimalField(max_digits=14, decimal_places=2, required=False,
                                       allow_null=True, default=None, help_text="GHS")
-    amount_cny = serializers.DecimalField(max_digits=14, decimal_places=2, required=False,
+    amount_cny = LenientDecimalField(max_digits=14, decimal_places=2, required=False,
                                           allow_null=True, default=None,
                                           help_text="Converted at the PO rate if amount is omitted.")
     method = serializers.ChoiceField(choices=["bank_wire", "alipay", "wechat", "cash", "other"],
@@ -232,7 +233,7 @@ class ShipmentSerializer(serializers.ModelSerializer):
 
 class ShipmentCostInputSerializer(serializers.Serializer):
     kind = serializers.ChoiceField(choices=["freight", "duty"])
-    amount_ghs = serializers.DecimalField(max_digits=14, decimal_places=2)
+    amount_ghs = LenientDecimalField(max_digits=14, decimal_places=2)
     vendor = serializers.CharField(required=False, allow_blank=True, default="", max_length=120)
     reference = serializers.CharField(required=False, allow_blank=True, default="",
                                       max_length=64)
@@ -304,7 +305,7 @@ class LastMileSerializer(serializers.Serializer):
     pickup_window = serializers.CharField(
         required=False, allow_blank=True, default="",
         help_text="ISO 8601 range 'start/end', e.g. 2026-10-02T09:00:00Z/2026-10-02T12:00:00Z")
-    quoted_cost = serializers.DecimalField(max_digits=14, decimal_places=2, required=False,
+    quoted_cost = LenientDecimalField(max_digits=14, decimal_places=2, required=False,
                                            allow_null=True, default=None)
     photo_proof_required = serializers.BooleanField(required=False, default=False)
     notify_buyers = serializers.BooleanField(required=False, default=False)

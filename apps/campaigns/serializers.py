@@ -2,13 +2,14 @@ from drf_spectacular.types import OpenApiTypes
 from drf_spectacular.utils import extend_schema_field, extend_schema_serializer
 from rest_framework import serializers
 
+from apps.common.drf_fields import LenientDecimalField, lenient_decimal_mapping
 from apps.notifications.enums import Channel as CommsChannel   # labelled: matches CommsChannelEnum in the API docs
 from .models import Campaign, CampaignImage, CampaignTier, FxRate
 
 
 # --- FX -------------------------------------------------------------------
 class FxRateSerializer(serializers.ModelSerializer):
-    effective_rate = serializers.DecimalField(max_digits=12, decimal_places=4, read_only=True)
+    effective_rate = LenientDecimalField(max_digits=12, decimal_places=4, read_only=True)
 
     class Meta:
         model = FxRate
@@ -43,6 +44,9 @@ class CampaignImageSerializer(serializers.ModelSerializer):
 
 # --- Admin (full) ---------------------------------------------------------
 class CampaignAdminSerializer(serializers.ModelSerializer):
+    # Amounts typed by staff ("24,999", "¥ 24,999.00") are accepted - see apps/common/drf_fields.py.
+    serializer_field_mapping = lenient_decimal_mapping()
+
     tiers = CampaignTierSerializer(many=True, read_only=True)
     images = CampaignImageSerializer(many=True, read_only=True)
     progress = serializers.FloatField(read_only=True)
@@ -394,13 +398,16 @@ class PublishRequestSerializer(serializers.Serializer):
 class _NewTierSerializer(serializers.Serializer):
     label = serializers.CharField(max_length=30)
     sequence = serializers.IntegerField()
-    unit_price_ghs = serializers.DecimalField(max_digits=14, decimal_places=2)
+    unit_price_ghs = LenientDecimalField(max_digits=14, decimal_places=2)
     min_quantity = serializers.IntegerField(required=False, allow_null=True)
     max_quantity = serializers.IntegerField(required=False, allow_null=True)
     perks = serializers.DictField(required=False)
 
 
 class CampaignCreateSerializer(serializers.ModelSerializer):
+    # Amounts typed by staff ("24,999", "¥ 24,999.00") are accepted - see apps/common/drf_fields.py.
+    serializer_field_mapping = lenient_decimal_mapping()
+
     tiers = _NewTierSerializer(many=True, required=False)
     image_urls = serializers.ListField(
         child=serializers.URLField(max_length=500), required=False)
