@@ -213,23 +213,11 @@ class CustomerCampaignSerializer(serializers.ModelSerializer):
             "current_tier_id", "tiers", "images", "retail_price_ghs", "buyers_count",
             "units_to_go", "published_at", "target_met_at", "estimated_delivery",
             "closed_at", "failure_reason_public", "relaunch_interest", "is_saved", "timeline",
-            "price_breakdown", "review_summary",
+            "review_summary",
         ]
 
     current_tier_id = serializers.SerializerMethodField()
-    price_breakdown = serializers.SerializerMethodField()
     review_summary = serializers.SerializerMethodField()
-
-    @extend_schema_field(OpenApiTypes.OBJECT)
-    def get_price_breakdown(self, obj):
-        """Detail only: how the current price is built up (setting campaign.price_breakdown)."""
-        if not self.context.get("detail"):
-            return None
-        current, _ = self._states(obj)
-        if current is None:
-            return None
-        from .breakdown import price_breakdown
-        return price_breakdown(obj, current.unit_price_ghs)
 
     @extend_schema_field(OpenApiTypes.OBJECT)
     def get_review_summary(self, obj):

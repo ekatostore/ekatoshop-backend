@@ -388,8 +388,16 @@ class ShopCampaignViewSet(viewsets.ReadOnlyModelViewSet):
         from . import shop
         params = self.request.query_params
         shop.validate_params(params)
+        # Smarter search: if nothing matches, retry with typos fixed (and say so).
+        params, self._search_corrected = shop.resolve_search(params)
         qs = shop.apply_filters(shop.base_queryset(params), params)
         return shop.apply_ordering(qs, params)
+
+    def list(self, request, *args, **kwargs):
+        response = super().list(request, *args, **kwargs)
+        if isinstance(response.data, dict):
+            response.data["search_corrected"] = getattr(self, "_search_corrected", None)
+        return response
 
     def get_serializer_context(self):
         from apps.accounts.models import Customer
@@ -411,7 +419,8 @@ class ShopCampaignViewSet(viewsets.ReadOnlyModelViewSet):
     def facets(self, request):
         from . import shop
         shop.validate_params(request.query_params)
-        return Response(shop.facets(request.query_params))
+        params, _ = shop.resolve_search(request.query_params)   # counts match the results
+        return Response(shop.facets(params))
 
     @extend_schema(tags=["Shop"], summary="Buyers tab")
     @action(detail=True, methods=["get"])
@@ -436,6 +445,35 @@ class ShopCampaignViewSet(viewsets.ReadOnlyModelViewSet):
         resp["Content-Disposition"] = f'inline; filename="ekatostore-{campaign.code}-flier.png"'
         resp["Cache-Control"] = "public, max-age=300"
         return resp
+
+    @extend_schema(tags=["Shop · Campaigns"], summary="Live activity: units, joins in the last hour, last join",
+                   responses=OpenApiTypes.OBJECT)
+    @action(detail=True, methods=["get"])
+    def pulse(self, request, pk=None):
+        """Polled by open campaign pages (every 30 s; slower in lite mode). Cached
+        15 s per campaign, so a crowd of viewers costs one query per 15 s."""
+        from datetime import timedelta
+
+        from django.core.cache import cache
+        from django.utils import timezone
+
+        from apps.orders.models import Payment
+        campaign = self.get_object()
+        key = f"shop:pulse:{campaign.id}"
+        data = cache.get(key)
+        if data is None:
+            paid = Payment.objects.filter(order__campaign=campaign, status="succeeded", paid_at__isnull=False)
+            last = paid.order_by("-paid_at").values_list("paid_at", flat=True).first()
+            data = {
+                "committed_units": campaign.committed_units,
+                "moq_target": campaign.moq_target,
+                "status": campaign.status,
+                "joins_last_hour": (paid.filter(paid_at__gte=timezone.now() - timedelta(hours=1))
+                                    .values("order_id").distinct().count()),
+                "last_join_at": last.isoformat() if last else None,
+            }
+            cache.set(key, data, 15)
+        return Response(data)
 
     @extend_schema(tags=["Shop · Campaigns"], summary="Verified reviews of this product (all its group buys)",
                    parameters=[OpenApiParameter("limit", int), OpenApiParameter("offset", int)],

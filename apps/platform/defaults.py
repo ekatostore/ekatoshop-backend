@@ -11,9 +11,6 @@ _KEYS = [
     ("campaign", "default_window_days", I, 14, "Default campaign window", {"unit": "days", "min": 1}),
     ("campaign", "min_window_days", I, 7, "Minimum window", {"unit": "days", "min": 1}),
     ("campaign", "max_units_per_buyer", I, 5, "Max units per buyer", {"min": 1}),
-    ("campaign", "price_breakdown", C, "percent", "Price breakdown on group buys",
-     {"choices": ["off", "percent", "amounts"],
-      "help": "\"Where your money goes\" on each group buy: percentages only, exact amounts (shows your margin), or off."}),
     ("campaign", "moq_suggestion", C, "supplier_min_plus_10", "MOQ suggestion",
      {"choices": ["supplier_min", "supplier_min_plus_10", "supplier_min_plus_20", "manual"]}),
     ("campaign", "default_tier_count", C, "3", "Default price tiers", {"choices": ["2", "3", "4"]}),
@@ -155,7 +152,8 @@ LEGACY_KEYS = {
     "tax": {"vat_percent": ("vat_pct", float)},
 }
 LEGACY_DROP = {"tax": {"nhil_getfund_percent", "tin_on_receipts"},
-               "notifications": {"push_enabled", "sms_money_events_only"}}
+               "notifications": {"push_enabled", "sms_money_events_only"},
+               "campaign": {"price_breakdown"}}   # retired: the "where your money goes" section
 
 
 def upgrade_payload(group, payload):

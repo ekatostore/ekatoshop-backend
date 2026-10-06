@@ -259,6 +259,11 @@ def annotate_campaign_metrics(qs):
 def current_tier_for(campaign, tiers=None):
     """The active price tier at the current committed_units (highest tier whose
     min_quantity threshold has been reached)."""
+    return tier_for_units(campaign, campaign.committed_units, tiers)
+
+
+def tier_for_units(campaign, units, tiers=None):
+    """The price tier that applies at `units` committed (same rule as current_tier_for)."""
     if tiers is None:
         tiers = list(campaign.tiers.all())
     active = sorted((t for t in tiers if t.is_active), key=lambda t: t.sequence)
@@ -266,7 +271,7 @@ def current_tier_for(campaign, tiers=None):
         return None
     chosen = active[0]
     for t in active:
-        if campaign.committed_units >= (t.min_quantity or 0):
+        if units >= (t.min_quantity or 0):
             chosen = t
         else:
             break

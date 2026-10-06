@@ -249,6 +249,8 @@ def confirm_payment(payment_id, *, gateway_fee=None, authorization_code="", acto
         _log(order, "moq_reached",
              f"Campaign {campaign.code} reached MOQ "
              f"({campaign.committed_units}/{campaign.moq_target}).")
+    from apps.engagement.saved_alerts import after_units_change
+    after_units_change(campaign, before)              # "price drop" to people who saved it
 
     # Referral credit is best-effort: a hiccup must never roll back the payment.
     try:
@@ -399,6 +401,8 @@ def _confirm_top_up(payment, order, campaign, *, actor=None):
         _log(order, "moq_reached",
              f"Campaign {campaign.code} reached MOQ "
              f"({campaign.committed_units}/{campaign.moq_target}).")
+    from apps.engagement.saved_alerts import after_units_change
+    after_units_change(campaign, before)              # "price drop" to people who saved it
 
 
 @transaction.atomic

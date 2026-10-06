@@ -3,6 +3,8 @@ Storefront read model: the public figures on shop campaigns (current tier,
 retail price, buyers, estimated delivery, fulfilment timeline), browse filters,
 search, facets and the Buyers tab. No supplier names, PO codes or costs (D2).
 """
+import difflib
+import re
 import uuid
 from datetime import timedelta
 
@@ -194,9 +196,12 @@ def apply_filters(qs, params, *, skip=()):
         qs = qs.filter(id__in=ok)
     q = (params.get("search") or params.get("q") or "").strip()
     if "search" not in skip and q:
-        qs = qs.annotate(_specs=Cast("product__specs", TextField())).filter(
-            Q(title__icontains=q) | Q(product__title__icontains=q)
-            | Q(category__name__icontains=q) | Q(_specs__icontains=q) | Q(code__iexact=q))
+        qs = qs.annotate(_specs=Cast("product__specs", TextField()))
+        words = search_words(q)
+        cond = Q()
+        for w in words:                      # every word must match somewhere (any order)
+            cond &= _word_q(w)
+        qs = qs.filter((cond if words else Q(pk__in=[])) | Q(code__iexact=q))
     return qs
 
 
@@ -257,3 +262,114 @@ def buyers(c, limit=50):
                     "region": region})
     return out
 
+
+# ---------------------------------------------------------------- smarter search
+# Words people in Ghana actually type. Each group means the same thing; a search
+# for any of them finds all. Short ones (<= 3 letters) only match whole words, so
+# "ac" doesn't match "macbook" and "tv" doesn't match "tvs-tray".
+SYNONYMS = [
+    ["fridge", "refrigerator", "fridges", "refrigerators"],
+    ["freezer", "deep freezer", "chest freezer"],
+    ["aircon", "air conditioner", "air conditioning", "ac", "a/c", "split unit"],
+    ["phone", "mobile", "smartphone", "cellphone", "handset", "mobile phone"],
+    ["laptop", "notebook"],
+    ["tv", "television", "telly", "smart tv"],
+    ["washing machine", "washer"],
+    ["generator", "gen", "genset"],
+    ["earphones", "earbuds", "headphones", "airpods", "headset"],
+    ["power bank", "powerbank"],
+    ["cooker", "gas cooker", "stove"],
+    ["speaker", "sound system", "bluetooth speaker"],
+    ["charger", "adapter", "adaptor"],
+    ["tablet", "tab", "ipad"],
+    ["iron", "pressing iron"],
+    ["blender", "mixer", "juicer"],
+    ["solar", "solar panel", "solar system"],
+    ["microwave", "microwave oven"],
+]
+_GROUP = {}
+for _g in SYNONYMS:
+    for _w in _g:
+        _GROUP[_w] = _g
+
+
+def search_words(q):
+    """Lower-case words, in order; tiny filler words dropped."""
+    return [w for w in re.findall(r"[\w/'-]+", (q or "").lower()) if len(w) >= 2 or w.isdigit()]
+
+
+def variants(word):
+    """The word, its singular, and everything it means (synonym group)."""
+    out = {word}
+    if len(word) > 3 and word.endswith("s"):
+        out.add(word[:-1])
+    for w in list(out):
+        out.update(_GROUP.get(w, ()))
+    return out
+
+
+def _field_q(v):
+    if len(v) <= 3 and re.fullmatch(r"[a-z0-9/]+", v):
+        from django.db import connection
+        # Whole words only. PostgreSQL: \m...\M; SQLite (local dev) uses Python's re: \b.
+        start, end = (r"\m", r"\M") if connection.vendor == "postgresql" else (r"\b", r"\b")
+        rx = f"{start}{re.escape(v)}{end}"
+        return (Q(title__iregex=rx) | Q(product__title__iregex=rx)
+                | Q(category__name__iregex=rx) | Q(_specs__iregex=rx))
+    return (Q(title__icontains=v) | Q(product__title__icontains=v)
+            | Q(category__name__icontains=v) | Q(_specs__icontains=v))
+
+
+def _word_q(word):
+    cond = Q()
+    for v in variants(word):
+        cond |= _field_q(v)
+    return cond
+
+
+def _vocab():
+    """Words from what's on the shop now (titles, products, categories), cached 10 min."""
+    from django.core.cache import cache
+
+    from .models import Campaign
+    words = cache.get("shop:search_vocab")
+    if words is None:
+        rows = (Campaign.objects.filter(status__in=[S.LIVE, S.CLOSING, S.TARGET_MET])
+                .values_list("title", "product__title", "category__name"))
+        words = sorted({w for row in rows for text in row if text
+                        for w in re.findall(r"[a-z]{3,}", text.lower())} | set(_GROUP))
+        cache.set("shop:search_vocab", words, 600)
+    return words
+
+
+def correct_query(q):
+    """Fix likely typos ("refrigirator" -> "refrigerator"); None if nothing changed."""
+    vocab = _vocab()
+    known = set(vocab)
+    out, changed = [], False
+    for w in search_words(q):
+        if w in known or variants(w) & known or w.isdigit() or len(w) < 4:
+            out.append(w)
+            continue
+        close = difflib.get_close_matches(w, vocab, n=1, cutoff=0.75)
+        if close and close[0] != w:
+            out.append(close[0])
+            changed = True
+        else:
+            out.append(w)
+    return " ".join(out) if changed else None
+
+
+def resolve_search(params):
+    """(params, corrected): when a search finds nothing, retry with typos fixed.
+    `corrected` is the query actually used (for "Showing results for ...")."""
+    key = "search" if params.get("search") else "q"
+    q = (params.get(key) or "").strip()
+    if not q or apply_filters(base_queryset(params), params).exists():
+        return params, None
+    fixed = correct_query(q)
+    if not fixed:
+        return params, None
+    new = params.copy()
+    new[key] = fixed
+    return (new, fixed) if apply_filters(base_queryset(new), new).exists() else (params, None)
