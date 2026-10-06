@@ -268,12 +268,25 @@ class CustomerSupportViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin,
         return Response({**thread_detail(t), "existing": existing},
                         status=status.HTTP_200_OK if existing else status.HTTP_201_CREATED)
 
+    @extend_schema(tags=["Shop · Support"], summary="Typing indicator: is support typing? (GET) / I'm typing (POST {typing})",
+                   request=OpenApiTypes.OBJECT, responses=OpenApiTypes.OBJECT)
+    @action(detail=True, methods=["get", "post"], url_path="typing")
+    def typing(self, request, pk=None):
+        from .typing import set_typing, typing_state
+        thread = self.get_object()                      # only the customer's own threads
+        if request.method == "POST":
+            set_typing(thread.id, "customer", request.user.full_name, typing=bool(request.data.get("typing", True)))
+            return Response(status=204)
+        return Response(typing_state(thread.id, "staff"))
+
     @extend_schema(tags=["Support"], summary="Reply on a support thread",
                    request=MessageInputSerializer)
     @action(detail=True, methods=["post"])
     def reply(self, request, pk=None):
         from .support import add_message, check_rate, clean_attachments, message_payload
         thread = self.get_object()
+        from .typing import set_typing
+        set_typing(thread.id, "customer", "", typing=False)   # their message replaces "typing..."
         ser = MessageInputSerializer(data=request.data)   # body/files/client_id only (H1)
         ser.is_valid(raise_exception=True)
         d = ser.validated_data
@@ -378,6 +391,20 @@ class StaffSupportViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin,
         self._need("view")
         return Response({"marked": mark_read(self.get_object(), request.user)})
 
+    @extend_schema(tags=["Support"], summary="Typing indicator: is the customer typing? (GET) / I'm typing (POST {typing})",
+                   request=OpenApiTypes.OBJECT, responses=OpenApiTypes.OBJECT)
+    @action(detail=True, methods=["get", "post"], url_path="typing")
+    def typing(self, request, pk=None):
+        from .typing import set_typing, typing_state
+        if request.method == "POST":
+            self._need("create")                        # the same as replying
+            thread = self.get_object()
+            set_typing(thread.id, "staff", request.user.full_name, typing=bool(request.data.get("typing", True)))
+            return Response(status=204)
+        self._need("view")
+        thread = self.get_object()
+        return Response(typing_state(thread.id, "customer"))
+
     @extend_schema(tags=["Support"], summary="Reply (text, event or action card)",
                    request=StaffMessageInputSerializer)
     @action(detail=True, methods=["post"])
@@ -389,6 +416,8 @@ class StaffSupportViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin,
         ser.is_valid(raise_exception=True)
         d = ser.validated_data
         t = self.get_object()
+        from .typing import set_typing
+        set_typing(t.id, "staff", "", typing=False)           # their message replaces "typing..."
         add_message(t, body=d.get("body", ""), by_staff=request.user, kind=d.get("kind") or "text",
                     action=d.get("action") or {}, attachments=d.get("attachments") or [],
                     client_id=d.get("client_id", ""))
