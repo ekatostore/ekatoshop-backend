@@ -20,7 +20,7 @@ logger = logging.getLogger("ekatostore.audit")
 TARGET_TYPES = ["campaign", "order", "refund", "purchase_order", "shipment", "customer",
                 "product", "supplier", "reconciliation", "role", "staff_user", "settings",
                 "export_job", "invite", "import_job", "duty_class", "transfer",
-                "refund_batch", "ledger"]
+                "refund_batch", "ledger", "review"]
 _ALIASES = {"po": "purchase_order", "staff": "staff_user", "export": "export_job",
             "import": "import_job", "reconciliation_line": "reconciliation"}
 MONEY_TARGETS = {"refund", "purchase_order", "reconciliation", "transfer", "refund_batch",
@@ -101,6 +101,8 @@ ACTIONS = {
     # purchase orders
     "release_and_issue_po": ("good", lambda m, r: f"Released {_money(_g(m, 'released_ghs', default=0))} and issued {_g(m, 'po_code', default='PO')}"),
     "manual_po": ("neutral", lambda m, r: f"Created manual {r}"),
+    "review_hidden": ("warn", lambda m, r: f"Hid a review ({r})"),
+    "review_published": ("good", lambda m, r: f"Published a review ({r})"),
     "supplier_removed": ("warn", lambda m, r: f"Removed supplier {r}"),
     "supplier_restored": ("good", lambda m, r: f"Restored supplier {r}"),
     "supplier_payment": ("good", lambda m, r: f"Paid supplier {_money(_g(m, 'amount'))} ({_g(m, 'kind')}) on {r}"),

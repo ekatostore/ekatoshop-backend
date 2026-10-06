@@ -64,6 +64,24 @@ class CustomerOrderSerializer(serializers.ModelSerializer):
     campaign_code = serializers.CharField(source="campaign.code", read_only=True)
     campaign_title = serializers.CharField(source="campaign.title", read_only=True)
     tier_label = serializers.CharField(source="chosen_tier.label", read_only=True)
+    can_review = serializers.SerializerMethodField()
+    review = serializers.SerializerMethodField()
+
+    @extend_schema_field(OpenApiTypes.BOOL)
+    def get_can_review(self, obj):
+        """Delivered: the buyer can rate it (or edit their review)."""
+        return obj.status == "delivered"
+
+    @extend_schema_field(OpenApiTypes.OBJECT)
+    def get_review(self, obj):
+        from django.core.exceptions import ObjectDoesNotExist
+
+        from apps.engagement.reviews import own_review
+        try:
+            return own_review(obj.review)
+        except ObjectDoesNotExist:   # no review yet
+            return None
+
     payment = serializers.SerializerMethodField()
     ship_to_summary = serializers.SerializerMethodField()
     estimated_delivery = serializers.SerializerMethodField()
@@ -79,7 +97,7 @@ class CustomerOrderSerializer(serializers.ModelSerializer):
                   "campaign_progress", "can_cancel_until", "created_at", "status_label",
                   "image_url", "shipment", "refund", "cancelled_at", "cancelled_by",
                   "cancel_reason", "campaign_card", "ship_to", "timeline", "events",
-                  "status_note", "delivered_at"]
+                  "status_note", "delivered_at", "can_review", "review"]
 
     status_label = serializers.SerializerMethodField()
     image_url = serializers.SerializerMethodField()

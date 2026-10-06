@@ -201,6 +201,7 @@ class ProductRequestAdminViewSet(mixins.UpdateModelMixin, viewsets.ReadOnlyModel
         return Response(ProductRequestAdminSerializer(head).data)
 
 
+from django.core.exceptions import ValidationError as DjangoValidationError  # noqa: E402
 from rest_framework.exceptions import NotFound, PermissionDenied  # noqa: E402
 from rest_framework.permissions import AllowAny  # noqa: E402
 
@@ -926,8 +927,8 @@ class ShopUploadSignView(APIView):
 
         from apps.common.cloudinary import CloudinaryNotConfigured, build_upload_signature
         purpose = (request.data or {}).get("purpose", "requests")
-        if purpose not in ("requests", "support", "avatars"):
-            return Response({"purpose": ["Use requests, support or avatars."]}, status=400)
+        if purpose not in ("requests", "support", "avatars", "reviews"):
+            return Response({"purpose": ["Use requests, support, avatars or reviews."]}, status=400)
         folder = f"{settings.CLOUDINARY_UPLOAD_FOLDER}/{purpose}/{request.user.id}"
         if purpose == "avatars":
             from apps.accounts.avatars import folder_for
@@ -1000,3 +1001,62 @@ def _turnstile_on():
 def _turnstile_site_key():
     from apps.accounts import turnstile
     return turnstile.site_key()
+
+
+class StaffReviewViewSet(mixins.ListModelMixin, viewsets.GenericViewSet):
+    """Ops: verified product reviews - read them, hide abusive ones, publish again.
+    Area: campaigns (view to read, edit to hide/publish). Every change is audited."""
+    authentication_classes = [StaffTokenAuthentication]
+    permission_classes = [IsStaff]
+
+    def _need(self, action):
+        if not has_area_permission(self.request.user, "campaigns", action):
+            raise PermissionDenied(f"You lack '{action}' on campaigns.")
+
+    def get_queryset(self):
+        from .models import ProductReview
+        qs = ProductReview.objects.select_related("customer", "product", "campaign").order_by("-created_at")
+        p = self.request.query_params
+        if p.get("status") in ("published", "hidden"):
+            qs = qs.filter(status=p["status"])
+        if p.get("rating", "").isdigit():
+            qs = qs.filter(rating=int(p["rating"]))
+        if p.get("product"):
+            qs = qs.filter(product_id=p["product"])
+        return qs
+
+    def _row(self, r):
+        from .reviews import public_review
+        return {**public_review(r), "status": r.status, "hidden_reason": r.hidden_reason,
+                "product": {"id": str(r.product_id), "title": r.product.title},
+                "order_id": str(r.order_id), "customer_id": str(r.customer_id)}
+
+    @extend_schema(tags=["Reviews"], summary="Product reviews (filter: status, rating, product)", responses=OpenApiTypes.OBJECT)
+    def list(self, request, *args, **kwargs):
+        self._need("view")
+        page = self.paginate_queryset(self.get_queryset())
+        rows = [self._row(r) for r in (page if page is not None else self.get_queryset())]
+        return self.get_paginated_response(rows) if page is not None else Response(rows)
+
+    def _get(self, pk):
+        from .models import ProductReview
+        try:
+            return ProductReview.objects.select_related("customer", "product", "campaign").get(pk=pk)
+        except (ProductReview.DoesNotExist, ValueError, DjangoValidationError):
+            raise NotFound("No such review.") from None
+
+    @extend_schema(tags=["Reviews"], summary="Hide a review (reason optional)", request=OpenApiTypes.OBJECT,
+                   responses=OpenApiTypes.OBJECT)
+    @action(detail=True, methods=["post"])
+    def hide(self, request, pk=None):
+        from .reviews import set_visibility
+        self._need("edit")
+        r = set_visibility(self._get(pk), published=False, actor=request.user, reason=str((request.data or {}).get("reason", "")))
+        return Response(self._row(r))
+
+    @extend_schema(tags=["Reviews"], summary="Publish a hidden review again", request=None, responses=OpenApiTypes.OBJECT)
+    @action(detail=True, methods=["post"])
+    def publish(self, request, pk=None):
+        from .reviews import set_visibility
+        self._need("edit")
+        return Response(self._row(set_visibility(self._get(pk), published=True, actor=request.user)))

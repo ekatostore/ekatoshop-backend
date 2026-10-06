@@ -437,6 +437,26 @@ class ShopCampaignViewSet(viewsets.ReadOnlyModelViewSet):
         resp["Cache-Control"] = "public, max-age=300"
         return resp
 
+    @extend_schema(tags=["Shop · Campaigns"], summary="Verified reviews of this product (all its group buys)",
+                   parameters=[OpenApiParameter("limit", int), OpenApiParameter("offset", int)],
+                   responses=OpenApiTypes.OBJECT)
+    @action(detail=True, methods=["get"])
+    def reviews(self, request, pk=None):
+        from apps.engagement import reviews as rv
+        from apps.engagement.models import ProductReview
+        campaign = self.get_object()
+        try:
+            limit = max(1, min(50, int(request.query_params.get("limit", 10))))
+            offset = max(0, int(request.query_params.get("offset", 0)))
+        except ValueError:
+            limit, offset = 10, 0
+        qs = (ProductReview.objects.filter(product_id=campaign.product_id, status="published")
+              .select_related("customer", "campaign").order_by("-created_at"))
+        return Response({"summary": rv.summary(campaign.product_id),
+                         "results": [rv.public_review(r) for r in qs[offset:offset + limit]],
+                         "next_offset": offset + limit if qs.count() > offset + limit else None})
+
+
 
 @extend_schema_view(get=extend_schema(
     tags=["Shop"], summary="Resolve a visible campaign by its short code",

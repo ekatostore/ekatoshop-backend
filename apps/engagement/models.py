@@ -198,3 +198,26 @@ class FunnelEvent(models.Model):
                                 name="engagement__event_2b1d0c_idx"),
                    models.Index(fields=["campaign", "event"],
                                 name="engagement__campaig_8f3e41_idx")]
+
+
+class ProductReview(TimeStampedUUIDModel):
+    """A verified buyer's review: one per delivered order, about the product, so
+    it carries over to every later group buy of the same product. Ops can hide
+    one (abuse, private details); hidden reviews stay for the record."""
+
+    order = models.OneToOneField("orders.Order", on_delete=models.CASCADE, related_name="review")
+    customer = models.ForeignKey("accounts.Customer", on_delete=models.CASCADE, related_name="reviews")
+    product = models.ForeignKey("catalog.Product", on_delete=models.CASCADE, related_name="reviews")
+    campaign = models.ForeignKey("campaigns.Campaign", on_delete=models.SET_NULL, null=True, blank=True,
+                                 related_name="reviews")
+    rating = models.PositiveSmallIntegerField()
+    body = models.TextField(max_length=1000, blank=True)
+    photos = models.JSONField(default=list, blank=True)        # up to 4 Cloudinary URLs (our folder only)
+    status = models.CharField(max_length=10, default="published",
+                              choices=[("published", "Published"), ("hidden", "Hidden")])
+    hidden_reason = models.CharField(max_length=200, blank=True)
+
+    class Meta(TimeStampedUUIDModel.Meta):
+        constraints = [models.CheckConstraint(condition=models.Q(rating__gte=1, rating__lte=5),
+                                              name="review_rating_1_to_5")]
+        indexes = [models.Index(fields=["product", "status", "-created_at"], name="review_product_idx")]

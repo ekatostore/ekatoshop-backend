@@ -66,7 +66,7 @@ class ShopOrderViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin,
         if getattr(self, "swagger_fake_view", False):
             return Order.objects.none()
         return (Order.objects.filter(customer=self.request.user)
-                .select_related("campaign", "chosen_tier").order_by("-created_at"))
+                .select_related("campaign", "chosen_tier", "review").order_by("-created_at"))
 
     def _payload(self, order, payment, init=None):
         from . import payments as pay_flow
@@ -244,6 +244,22 @@ class ShopOrderViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin,
         d = request.data or {}
         return change_ship_to(self.get_object(), request.user, d.get("address_id"),
                               use_wallet=d.get("use_wallet", True) is not False)
+
+    @extend_schema(tags=["Shop · Orders"], summary="Your review of a delivered order (GET) / write or edit it (PUT)",
+                   request=OpenApiTypes.OBJECT, responses=OpenApiTypes.OBJECT)
+    @action(detail=True, methods=["get", "put"], url_path="review")
+    def review(self, request, pk=None):
+        from apps.engagement import reviews
+        order = self.get_object()                       # only your own orders
+        if request.method == "PUT":
+            d = request.data or {}
+            r = reviews.save_review(order, request.user, rating=d.get("rating"), body=d.get("body", ""),
+                                    photos=d.get("photos") or [])
+            return Response(reviews.own_review(r))
+        existing = getattr(order, "review", None) if hasattr(order, "review") else None
+        return Response({"can_review": reviews.can_review(order, request.user),
+                         "review": reviews.own_review(existing) if existing else None})
+
 
 
 

@@ -10,6 +10,7 @@ router.register("addresses", views.CustomerAddressViewSet, basename="customer-ad
 router.register("product-requests", views.ProductRequestAdminViewSet,
                 basename="admin-product-request")
 router.register("support", views.StaffSupportViewSet, basename="staff-support")
+router.register("reviews", views.StaffReviewViewSet, basename="staff-review")
 router.register("customer-notes", views.CustomerNoteViewSet, basename="customer-note")
 router.register("customers", views.CustomerAdminViewSet, basename="admin-customer")
 
