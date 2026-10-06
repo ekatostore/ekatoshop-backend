@@ -12,7 +12,7 @@ duty rate, _vat_included), so the page, the receipt and the books agree:
 
 Without a supplier cost, landed cost can't be split: one "product, shipping &
 duty" part instead. Parts always add up to the price exactly (rounding goes to
-Ekatostore's part).
+Ekatostore's part). If the price doesn't cover landed cost, nothing is shown.
 
 Customers never see supplier identity. How much they see is a setting:
 campaign.price_breakdown = off | percent (default) | amounts.
@@ -57,7 +57,12 @@ def price_breakdown(campaign, price, *, mode=None):
 
     vat_included = str(get_settings("tax").get("vat_display", "included")) == "included"
     vat = _vat_included(price) if vat_included else Decimal("0.00")
-    fee = max(Decimal("0.00"), to_money(price - vat - landed))
+    # The price doesn't cover landed cost (a data-entry slip - e.g. a GHS figure in
+    # the CNY field - or a deliberate loss): any split would be false, so show none.
+    # Ops sees the negative margin on the campaign page.
+    if price - vat < landed:
+        return None
+    fee = to_money(price - vat - landed)
 
     parts = []
     if cost["split"] and cost["freight_duty_ghs"] is not None:
@@ -73,7 +78,7 @@ def price_breakdown(campaign, price, *, mode=None):
         parts.append(("vat", vat))
     parts.append(("ekatostore", fee))
 
-    # Exact sum: any rounding difference (or a price below landed cost) lands on Ekatostore's part.
+    # Exact sum: any rounding difference lands on Ekatostore's part.
     drift = price - sum(a for _, a in parts)
     key, amt = parts[-1]
     parts[-1] = (key, max(Decimal("0.00"), to_money(amt + drift)))

@@ -49,8 +49,7 @@ def test_without_supplier_cost_one_honest_part(costs, monkeypatch):
 
 
 @pytest.mark.django_db
-def test_price_below_cost_never_shows_a_negative_share(costs, settings):
+def test_price_below_landed_cost_shows_nothing(costs, settings):
+    # e.g. landed CNY 24,999 (~GHS 43,500) against a GHS 28,999 price: any split would be false.
     settings.VAT_RATE_PERCENT = 15
-    b = price_breakdown(costs, "900", mode="amounts")
-    fee = next(p for p in b["parts"] if p["key"] == "ekatostore")
-    assert Decimal(fee["amount"]) >= 0
+    assert price_breakdown(costs, "900", mode="amounts") is None
