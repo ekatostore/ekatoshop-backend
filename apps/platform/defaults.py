@@ -65,8 +65,11 @@ _KEYS = [
     ("money", "bank_transfer_hold_hours", I, 2, "Bank transfer hold", {"unit": "hours", "min": 0}),
     ("money", "held_account", S, "", "Held account (bank · account no.)", {"max_length": 120}),
     ("money", "min_float_cover", N, 1.05, "Minimum float cover", {"unit": "× refund liability", "min": 0, "step": 0.01}),
-    ("money", "delivery_fee_accra", N, 80, "Delivery fee - Accra", {"unit": "₵", "min": 0}),
-    ("money", "delivery_fee_other", N, 150, "Delivery fee - elsewhere", {"unit": "₵", "min": 0}),
+    # Delivery = item size x zone (apps/orders/delivery.py has the defaults and the rules).
+    ("money", "delivery_zones", O, None, "Delivery zones", {}),
+    ("money", "delivery_rates", O, None, "Delivery prices (zone x size)", {}),
+    ("money", "delivery_extra_unit", O, None, "Extra units", {}),
+    ("money", "pickup", O, None, "Warehouse pickup", {}),
     ("money", "free_delivery_over", C, "never", "Free delivery over", {"choices": ["never", "1000", "2500", "5000"]}),
     ("money", "warehouse_pickup_enabled", B, False, "Warehouse pickup", {}),
     ("money", "deposit_pct", I, 30, "Supplier deposit", {"unit": "%", "min": 0, "max": 100}),
@@ -158,6 +161,7 @@ LEGACY_KEYS = {
 }
 LEGACY_DROP = {"tax": {"nhil_getfund_percent", "tin_on_receipts"},
                "notifications": {"push_enabled", "sms_money_events_only"},
+               "money": {"delivery_fee_accra", "delivery_fee_other"},   # replaced by size x zone
                "campaign": {"price_breakdown"}}   # retired: the "where your money goes" section
 
 

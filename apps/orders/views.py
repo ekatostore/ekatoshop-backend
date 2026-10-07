@@ -109,6 +109,10 @@ class ShopOrderViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin,
         address = (get_object_or_404(CustomerAddress, id=d["address_id"], customer=request.user)
                    if d.get("address_id") else None)
         ship_to = d.get("ship_to") or {}
+        if ship_to.get("pickup"):                       # collect from the warehouse
+            from .delivery import pickup_ship_to
+            who = {k: ship_to.get(k, "") for k in ("recipient_name", "phone")}
+            address, ship_to = None, {**pickup_ship_to(), **who}
         if d.get("region") and not address:
             ship_to = {**ship_to, "region": d["region"]}
         if not address and not ship_to.get("region"):
@@ -598,6 +602,7 @@ class QuoteView(APIView):
             address = get_object_or_404(CustomerAddress, id=d["address_id"], customer=customer)
         return Response(pricing.quote(campaign=campaign, quantity=d["quantity"], customer=customer,
                                       address=address, region=d.get("region") or None,
+                                      ship_to=d.get("ship_to") or None,
                                       use_wallet=d.get("use_wallet", False)))
 
 

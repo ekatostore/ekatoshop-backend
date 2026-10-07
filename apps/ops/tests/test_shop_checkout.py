@@ -49,8 +49,9 @@ def test_quote_and_band_tier(api, campaign_factory, customer_factory):
     c, t1, t2 = _band_campaign(campaign_factory, "S101")
     q = api.post(f"{SHOP}/checkout/quote/", {"campaign_id": str(c.id), "quantity": 2,
                                              "region": "Greater Accra"}, format="json").data
-    assert q["tier"]["id"] == str(t1.id) and Decimal(q["delivery_fee"]) == Decimal("80.00")
-    assert Decimal(q["total"]) == t1.unit_price_ghs * 2 + 80
+    # medium x Accra outskirts (region only): 90 + 30 for the second unit
+    assert q["tier"]["id"] == str(t1.id) and Decimal(q["delivery_fee"]) == Decimal("120.00")
+    assert Decimal(q["total"]) == t1.unit_price_ghs * 2 + 120
     from apps.campaigns.models import Campaign
     Campaign.objects.filter(pk=c.pk).update(committed_units=t2.min_quantity)
     cust = customer_factory("0245590001")
@@ -63,7 +64,7 @@ def test_quote_and_band_tier(api, campaign_factory, customer_factory):
                                       "region": "Ashanti", "delivery_fee": "0"}, format="json")
     assert ok.status_code == 201
     o = Order.objects.get(id=ok.data["order"]["id"])
-    assert o.chosen_tier_id == t2.id and o.delivery_fee == Decimal("150.00")   # browser fee ignored
+    assert o.chosen_tier_id == t2.id and o.delivery_fee == Decimal("180.00")   # browser fee ignored (rest of Ghana)
     assert o.price_held_until is not None
     bad = api.post(f"{SHOP}/orders/", {"campaign_id": str(c.id), "quantity": 1}, format="json")
     assert bad.data["code"] == "delivery_required"

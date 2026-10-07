@@ -203,6 +203,13 @@ class CustomerCampaignSerializer(serializers.ModelSerializer):
     category_name = serializers.CharField(source="category.name", read_only=True)
     category_slug = serializers.CharField(source="category.slug", read_only=True)
 
+    delivery_size = serializers.SerializerMethodField()
+
+    def get_delivery_size(self, obj) -> str:
+        """small | medium | large | xl - prices the delivery estimate (xl = pickup only)."""
+        from apps.orders.delivery import size_for
+        return size_for(obj)
+
     class Meta:
         model = Campaign
         fields = [
@@ -213,7 +220,7 @@ class CustomerCampaignSerializer(serializers.ModelSerializer):
             "current_tier_id", "tiers", "images", "retail_price_ghs", "buyers_count",
             "units_to_go", "published_at", "target_met_at", "estimated_delivery",
             "closed_at", "failure_reason_public", "relaunch_interest", "is_saved", "timeline",
-            "review_summary",
+            "review_summary", "delivery_size",
         ]
 
     current_tier_id = serializers.SerializerMethodField()

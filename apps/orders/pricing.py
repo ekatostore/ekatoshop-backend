@@ -69,19 +69,16 @@ def _region_of(address=None, region=None, ship_to=None):
     return r
 
 
-def delivery_fee(*, subtotal, address=None, region=None, ship_to=None):
-    """address.delivery_fee (set by staff) wins; else money.delivery_fee_accra for
-    Greater Accra, delivery_fee_other elsewhere; free over money.free_delivery_over."""
-    from apps.platform.services import get_settings
-    money = get_settings("money")
-    free_over = money.get("free_delivery_over", "never")
-    if free_over not in (None, "", "never") and subtotal >= Decimal(str(free_over)):
-        return Decimal("0.00")
-    if address is not None and address.delivery_fee is not None:
-        return to_money(address.delivery_fee)
-    r = _region_of(address, region, ship_to)
-    key = "delivery_fee_accra" if (r in ACCRA_REGIONS or "accra" in r) else "delivery_fee_other"
-    return to_money(Decimal(str(money.get(key, 0) or 0)))
+def delivery_fee(*, subtotal, address=None, region=None, ship_to=None, campaign=None, quantity=1):
+    """The delivery fee (size x zone, see orders/delivery.py). Without a campaign (a
+    region estimate) it prices a medium item. 0 if it isn't delivered (pickup)."""
+    from .delivery import quote_delivery
+    if campaign is None:
+        from types import SimpleNamespace
+        campaign = SimpleNamespace(product=None, category=SimpleNamespace(delivery_size="medium"))
+    q = quote_delivery(campaign=campaign, quantity=quantity, subtotal=subtotal, address=address,
+                       region=region, ship_to=ship_to)
+    return to_money(Decimal(q["fee"])) if q["available"] else Decimal("0.00")
 
 
 # ------------------------------------------------------------------ quote
@@ -92,7 +89,10 @@ def quote(*, campaign, quantity, customer=None, address=None, region=None, ship_
         from rest_framework.exceptions import ValidationError
         raise ValidationError({"campaign": "This campaign has no active price tier."})
     subtotal = to_money(tier.unit_price_ghs * quantity)
-    fee = delivery_fee(subtotal=subtotal, address=address, region=region, ship_to=ship_to)
+    from .delivery import quote_delivery
+    delivery = quote_delivery(campaign=campaign, quantity=quantity, subtotal=subtotal, address=address,
+                              region=region, ship_to=ship_to)
+    fee = to_money(Decimal(delivery["fee"])) if delivery["available"] else Decimal("0.00")
     total = to_money(subtotal + fee)
     wallet = Decimal("0.00")
     if use_wallet and customer is not None:
@@ -101,6 +101,7 @@ def quote(*, campaign, quantity, customer=None, address=None, region=None, ship_
     return {"tier": {"id": str(tier.id), "label": tier.label,
                      "unit_price_ghs": str(tier.unit_price_ghs)},
             "quantity": quantity, "subtotal": str(subtotal), "delivery_fee": str(fee),
+            "delivery": delivery,
             "duty_note": "included", "vat_included": str(_vat_included(total)),
             "wallet_applied": str(wallet), "total": str(total),
             "amount_due": str(to_money(total - wallet)),

@@ -60,8 +60,14 @@ def unique_category_slug(name, parent=None, *, exclude_id=None, taken=None):
     return f"{base}-{n}"
 
 
+DELIVERY_SIZES = [("small", "Small (phones, accessories)"), ("medium", "Medium (laptops, small appliances)"),
+                  ("large", "Large (fridges, sofas, big TVs)"), ("xl", "Extra large (tricycles, motorbikes, vehicles)")]
+
+
 class Category(TimeStampedUUIDModel):
     name = models.CharField(max_length=80)
+    # Delivery price class for everything in this category (products can override).
+    delivery_size = models.CharField(max_length=8, choices=DELIVERY_SIZES, default="medium")
     parent = models.ForeignKey(
         "self", on_delete=models.PROTECT, null=True, blank=True, related_name="children")
     sort_order = models.PositiveIntegerField(
@@ -135,6 +141,8 @@ class Product(TimeStampedUUIDModel):
     specs = models.JSONField(default=dict, blank=True)
 
     category = models.ForeignKey(Category, on_delete=models.PROTECT, related_name="products")
+    # Blank = the category's delivery size.
+    delivery_size = models.CharField(max_length=8, choices=DELIVERY_SIZES, blank=True, default="")
     default_supplier = models.ForeignKey(
         Supplier, on_delete=models.SET_NULL, null=True, blank=True, related_name="products")
 

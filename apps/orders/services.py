@@ -80,7 +80,6 @@ def checkout(*, customer, campaign_id, tier_id=None, quantity, delivery_fee=None
     # Tiers are campaign-wide bands: the server picks the band containing the
     # committed units now. A tier_id from the client is only a check.
     from .pricing import PRICE_HOLD, TierChanged, band_tier
-    from .pricing import delivery_fee as _delivery_fee
     tier = band_tier(campaign)
     if tier is None:
         raise ValidationError({"tier": "This campaign has no active price tier."})
@@ -98,13 +97,23 @@ def checkout(*, customer, campaign_id, tier_id=None, quantity, delivery_fee=None
                 {"quantity": f"Exceeds the per-buyer cap of {campaign.per_buyer_cap}."})
 
     unit_price = tier.unit_price_ghs
+    if (ship_to or {}).get("pickup"):
+        from .delivery import pickup_ship_to
+        who = {k: (ship_to or {}).get(k, "") for k in ("recipient_name", "phone")}
+        address, ship_to = None, {**pickup_ship_to(), **who}   # collect from the warehouse: free
     if address is not None and not ship_to:
         ship_to = address.as_ship_to()
     if delivery_fee is None:        # customers never set the fee; staff flows may
         known = address is not None or bool((ship_to or {}).get("region"))
-        delivery_fee = (_delivery_fee(subtotal=to_money(unit_price * quantity),
-                                      address=address, ship_to=ship_to)
-                        if known else Decimal("0"))
+        if known:
+            from .delivery import quote_delivery
+            dq = quote_delivery(campaign=campaign, quantity=quantity, subtotal=to_money(unit_price * quantity),
+                                address=address, ship_to=ship_to)
+            if not dq["available"]:
+                raise ValidationError({"delivery": dq["reason"]})
+            delivery_fee = Decimal(dq["fee"])
+        else:
+            delivery_fee = Decimal("0")
     delivery_fee = to_money(delivery_fee)
     total = to_money(unit_price * quantity + delivery_fee)
 

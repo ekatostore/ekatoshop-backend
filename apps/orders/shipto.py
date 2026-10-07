@@ -70,7 +70,7 @@ def change_ship_to(order, customer, address_id, use_wallet=True):
     if order.escrow_state not in ("held", "released"):
         return api_error("not_paid", "Pay for the order first.", 409)
     new_fee = delivery_fee(subtotal=to_money(order.unit_price_locked * order.quantity),
-                           address=addr)
+                           address=addr, campaign=order.campaign, quantity=order.quantity)
     diff = to_money(new_fee - order.delivery_fee)
     where = addr.area or addr.city or addr.line1
     with transaction.atomic():

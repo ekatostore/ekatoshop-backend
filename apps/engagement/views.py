@@ -1029,7 +1029,14 @@ class DeliveryFeePreviewView(APIView):
         region = request.query_params.get("region", "")
         if not region:
             return Response({"region": ["Choose a region."]}, status=400)
-        fee = delivery_fee(subtotal=Decimal("0"), region=region)
+        campaign = None
+        if request.query_params.get("campaign"):
+            from apps.campaigns.models import Campaign
+            campaign = Campaign.objects.select_related("product", "category").filter(
+                id=request.query_params["campaign"]).first()
+        town = request.query_params.get("town", "")
+        fee = delivery_fee(subtotal=Decimal("0"), region=region, ship_to={"region": region, "city": town},
+                           campaign=campaign)
         lo, hi = TYPICAL_DAYS.get(region, (2, 5))
         return Response({"fee": str(fee), "typical_days": {"min": lo, "max": hi},
                          "note": "Days after the shipment reaches our warehouse."})

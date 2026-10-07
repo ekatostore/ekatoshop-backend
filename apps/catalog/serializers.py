@@ -37,6 +37,7 @@ class CategorySerializer(serializers.ModelSerializer):
     class Meta:
         model = Category
         fields = ["id", "name", "slug", "description", "parent", "sort_order", "is_visible", "image_url",
+                  "delivery_size",
                   "duty_class", "duty_class_name", "duty_class_inherited",
                   "effective_duty_class", "effective_duty_class_name", "effective_duty_rate",
                   "product_count", "live_campaign_count", "created_at", "updated_at"]
@@ -158,7 +159,7 @@ class ProductSerializer(serializers.ModelSerializer):
 
     class Meta:
         model = Product
-        fields = [
+        fields = ["delivery_size", 
             "id", "sku_code", "title", "title_translations", "specs",
             "category", "category_name", "default_supplier", "default_supplier_name",
             "supplier_unit_cost_cny", "landed_cost_last", "local_retail_ref",

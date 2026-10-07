@@ -95,12 +95,13 @@ def test_ship_to_change_credits_cheaper_fee(api, campaign_factory, customer_fact
     api.force_authenticate(user=cust)
     r = api.patch(f"{SHOP}/orders/{order.id}/ship-to/", {"address_id": str(near.id)},
                   format="json")
-    assert r.status_code == 200 and Decimal(r.data["wallet_credited"]) == Decimal("70.00")
+    # medium item, region only: Ashanti (rest of Ghana) 180 -> Greater Accra (outskirts) 90
+    assert r.status_code == 200 and Decimal(r.data["wallet_credited"]) == Decimal("90.00")
     cust.refresh_from_db()
-    assert cust.wallet_balance == Decimal("70.00")
+    assert cust.wallet_balance == Decimal("90.00")
     back = api.patch(f"{SHOP}/orders/{order.id}/ship-to/", {"address_id": str(far.id)},
-                     format="json")                     # the 70 credit pays the difference
-    assert back.status_code == 200 and back.data["wallet_used"] == "70.00"
+                     format="json")                     # the 90 credit pays the difference
+    assert back.status_code == 200 and back.data["wallet_used"] == "90.00"
     cust.refresh_from_db()
     assert cust.wallet_balance == Decimal("0.00")
 
@@ -130,7 +131,8 @@ def test_change_phone_and_summary(api, monkeypatch, customer_factory):
     assert r.status_code == 200 and r.data["phone"] == "+233205600007"
     s = api.get(f"{SHOP}/me/summary/").data
     assert {"open_orders", "saved_count", "saved_vs_retail_ghs"} <= set(s)
-    assert api.get(f"{SHOP}/delivery-fee/", {"region": "Greater Accra"}).data["fee"] == "80.00"
+    # size x zone: a region alone in Greater Accra prices as the outskirts (medium item)
+    assert api.get(f"{SHOP}/delivery-fee/", {"region": "Greater Accra"}).data["fee"] == "90.00"
     assert len(api.get(f"{SHOP}/regions/").data) == 16
 
 
@@ -150,17 +152,18 @@ def test_pricier_address_waits_for_payment_then_applies(api, monkeypatch, campai
     api.force_authenticate(user=cust)
     r = api.patch(f"{SHOP}/orders/{order.id}/ship-to/", {"address_id": str(far.id)},
                   format="json")
-    assert r.status_code == 402 and r.data["amount_due"] == "70.00"
+    # medium item: Osu (Central Accra) GHS 60 -> Adum (Kumasi) GHS 120
+    assert r.status_code == 402 and r.data["amount_due"] == "60.00"
     assert Order.objects.get(id=order.id).ship_to_snapshot["area"] == "Osu"   # not yet
     monkeypatch.setattr("apps.orders.paystack.charge_mobile_money",
                         lambda **kw: {"status": "pay_offline"})
     p = api.post(f"{SHOP}/orders/{order.id}/pay/", {"method": "momo", "purpose": "delivery"},
                  format="json")
     top = Payment.objects.get(paystack_reference=p.data["payment"]["reference"])
-    assert top.purpose == "delivery" and top.amount == Decimal("70.00")
-    assert pay_flow.confirm_from_paystack(top, {"amount": 7000, "currency": "GHS"}) is True
+    assert top.purpose == "delivery" and top.amount == Decimal("60.00")
+    assert pay_flow.confirm_from_paystack(top, {"amount": 6000, "currency": "GHS"}) is True
     o = Order.objects.get(id=order.id)
-    assert o.ship_to_snapshot["area"] == "Adum" and o.delivery_fee == Decimal("150.00")
+    assert o.ship_to_snapshot["area"] == "Adum" and o.delivery_fee == Decimal("120.00")
     assert not o.refunds.exists()                        # not mistaken for a duplicate
 
 
@@ -178,16 +181,16 @@ def test_split_refund_across_order_and_topup(campaign_factory, customer_factory,
     order, pay = osvc.checkout(customer=cust, campaign_id=c.id, quantity=1, address=near)
     osvc.confirm_payment(pay.id)
     change_ship_to(order, cust, far.id)
-    top = Payment.objects.create(order=order, channel="mobile_money", amount=Decimal("70.00"),
+    top = Payment.objects.create(order=order, channel="mobile_money", amount=Decimal("90.00"),
                                  purpose="delivery", idempotency_key="t-split",
                                  paystack_reference="eks_split_top")
-    pay_flow.confirm_from_paystack(top, {"amount": 7000, "currency": "GHS"})
+    pay_flow.confirm_from_paystack(top, {"amount": 9000, "currency": "GHS"})
     order = Order.objects.get(id=order.id)
     refund = fin.cancel_order(order, cust)
     fin.process_refund(refund.id, owner)
     pay.refresh_from_db()
     parts = list(refund.parts.order_by("amount"))
-    assert [p.amount for p in parts] == [Decimal("70.00"), pay.amount]
+    assert [p.amount for p in parts] == [Decimal("90.00"), pay.amount]
     fin.paystack_refund_event("refund.processed", {"id": int(parts[0].paystack_transfer_code[4:])})
     refund.refresh_from_db()
     assert refund.status == "processing"                 # one part still in flight

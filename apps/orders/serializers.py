@@ -48,6 +48,7 @@ class QuoteSerializer(serializers.Serializer):
     quantity = serializers.IntegerField(min_value=1)
     address_id = serializers.UUIDField(required=False, allow_null=True)
     region = serializers.CharField(required=False, allow_blank=True, max_length=60)
+    ship_to = serializers.DictField(required=False, help_text='{"pickup": true} = collect from the warehouse')
     use_wallet = serializers.BooleanField(required=False)
 
 
