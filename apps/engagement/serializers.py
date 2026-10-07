@@ -2,6 +2,8 @@ from drf_spectacular.types import OpenApiTypes
 from drf_spectacular.utils import extend_schema_field, extend_schema_serializer
 from rest_framework import serializers
 
+from apps.common.pii import PiiMaskMixin
+
 from apps.common.drf_fields import LenientDecimalField
 from apps.notifications.enums import Channel as CommsChannel   # labelled: matches CommsChannelEnum in the API docs
 from .models import ProductRequest, Referral, RestockSubscription, SavedCampaign
@@ -151,7 +153,7 @@ class StaffMessageInputSerializer(MessageInputSerializer):
 
 class StartThreadSerializer(serializers.Serializer):
     topic = serializers.ChoiceField(choices=["delivery", "refund", "address", "damaged",
-                                             "payment", "other"], required=False)
+                                             "payment", "other", "scam"], required=False)
     body = serializers.CharField(max_length=4000, required=False, allow_blank=True)
     message = serializers.CharField(max_length=4000, required=False, allow_blank=True, help_text="Legacy alias for body.")
     subject = serializers.CharField(max_length=160, required=False, allow_blank=True)
@@ -174,7 +176,7 @@ class ConsumePayoutSerializer(serializers.Serializer):
     momo_number = serializers.CharField(max_length=20)
 
 
-class CustomerListSerializer(serializers.ModelSerializer):
+class CustomerListSerializer(PiiMaskMixin, serializers.ModelSerializer):
     order_count = serializers.IntegerField(read_only=True)
     lifetime_value = LenientDecimalField(max_digits=16, decimal_places=2, read_only=True)
     held_funds = LenientDecimalField(max_digits=16, decimal_places=2, read_only=True)
@@ -186,7 +188,7 @@ class CustomerListSerializer(serializers.ModelSerializer):
                   "created_at", "is_suspended", "order_count", "lifetime_value", "held_funds"]
 
 
-class CustomerAddressSerializer(serializers.ModelSerializer):
+class CustomerAddressSerializer(PiiMaskMixin, serializers.ModelSerializer):
     class Meta:
         from .models import CustomerAddress
         model = CustomerAddress
@@ -244,7 +246,9 @@ class CustomerDetailSerializer(CustomerListSerializer):
         fields = CustomerListSerializer.Meta.fields + [
             "referral_code", "preferred_channel", "language", "phone_verified",
             "orders_by_status", "addresses", "pay_method", "payout", "referred_count",
-            "refunded_total", "cancelled_by_buyer"]
+            "refunded_total", "cancelled_by_buyer",
+            # Customer protections (Ops: Unlock account / Approve payout number)
+            "payouts_frozen", "payout_needs_review", "payout_hold_until"]
 
     @extend_schema_field(OpenApiTypes.OBJECT)
     def get_addresses(self, customer):

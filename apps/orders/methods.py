@@ -26,6 +26,10 @@ def _ref():
 def start_momo(customer, phone, provider=None):
     from apps.accounts.services import normalize_phone
     phone = normalize_phone(phone)
+    MAX_WALLETS = 3                      # payment wallets per account (compared normalised)
+    if (SavedMomo.objects.filter(customer=customer).count() >= MAX_WALLETS
+            and not SavedMomo.objects.filter(customer=customer, phone=phone).exists()):
+        raise ValidationError({"phone": f"You can save up to {MAX_WALLETS} MoMo wallets. Remove one first."})
     provider = (provider or momo_provider_code(phone) or "").lower()
     if provider not in MOMO_PROVIDERS:
         raise ValidationError({"provider": "Choose mtn, vod (Telecel) or atl (AirtelTigo)."})

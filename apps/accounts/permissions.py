@@ -109,12 +109,28 @@ class IsCustomer(BasePermission):
         return isinstance(request.user, Customer)
 
 
+# Reachable before two-step verification is set up: profile, sign-out, sessions and the
+# 2FA / authenticator / backup-code setup screens - so nobody is locked out.
+TWO_FACTOR_OPEN_PATHS = tuple(f"/api/v1/auth/staff/{p}" for p in (
+    "me", "logout", "sessions", "2fa", "totp", "authenticator", "backup", "profile", "password"))
+
+
 class IsStaff(BasePermission):
-    """Endpoint is for an authenticated staff principal."""
+    """Endpoint is for an authenticated staff principal - who has set up two-step
+    verification when STAFF_2FA_REQUIRED (the default)."""
 
     def has_permission(self, request, view):
+        from django.conf import settings
+        from rest_framework.exceptions import PermissionDenied
+
         from .models import StaffUser
-        return isinstance(request.user, StaffUser)
+        if not isinstance(request.user, StaffUser):
+            return False
+        if (getattr(settings, "STAFF_2FA_REQUIRED", True) and not request.user.two_factor_enabled
+                and not request.path.startswith(TWO_FACTOR_OPEN_PATHS)):
+            raise PermissionDenied(detail={"code": "two_factor_required",
+                                           "detail": "Turn on two-step verification to continue (Account -> Security)."})
+        return True
 
 
 def staff_permissions(staff):

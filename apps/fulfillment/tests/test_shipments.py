@@ -72,3 +72,18 @@ def test_container_carries_multiple_campaigns(issued_factory, owner):
     o1.refresh_from_db()
     o2.refresh_from_db()
     assert o1.shipment_id == s.id and o2.shipment_id == s.id
+
+
+def test_with_handover_codes_arrival_means_ready_not_delivered(issued, owner, settings, monkeypatch):
+    """Proof of delivery: the shipment arriving makes each order ready for handover with a
+    code; it's delivered only when staff enter the buyer's code."""
+    settings.HANDOVER_CODE_REQUIRED = True
+    monkeypatch.setattr("apps.notifications.api.queue_direct", lambda *a, **k: (None, True))
+    campaign, po, order = issued
+    s = services.create_shipment(mode=ShipMode.SEA, route_origin="SZ",
+                                 route_destination="Tema", po_ids=[po.id], actor=owner)
+    services.advance_stage(s.id, ShipStage.DELIVERED, owner)
+    order.refresh_from_db()
+    assert order.status != OrderStatus.DELIVERED
+    assert order.ready_for_handover_at and len(order.handover_code) == 6
+

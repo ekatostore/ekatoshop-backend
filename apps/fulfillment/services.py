@@ -314,10 +314,15 @@ def advance_stage(shipment_id, to_stage, actor, *, stage_date=None, new_eta="", 
     order_ids = list(Order.objects.filter(shipment_id=shipment.id)
                      .values_list("id", flat=True))
     new_status = _order_status_for_stage(enums.ShipStage(to_stage))
-    Order.objects.filter(id__in=order_ids).update(status=new_status)
-    if new_status == OrderStatus.DELIVERED:
-        Order.objects.filter(id__in=order_ids, delivered_at__isnull=True) \
-            .update(delivered_at=timezone.now())
+    from apps.orders import handover
+    if new_status == OrderStatus.DELIVERED and handover.required():
+        # Proof of delivery: ready for handover with a code; delivered only when staff enter it.
+        handover.make_ready(order_ids)
+    else:
+        Order.objects.filter(id__in=order_ids).update(status=new_status)
+        if new_status == OrderStatus.DELIVERED:
+            Order.objects.filter(id__in=order_ids, delivered_at__isnull=True) \
+                .update(delivered_at=timezone.now())
     OrderEvent.objects.bulk_create([
         OrderEvent(order_id=oid, type=f"shipment_{to_stage}", actor=actor,
                    description=f"Shipment {shipment.code} -> {to_stage}.")

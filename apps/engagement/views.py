@@ -347,12 +347,15 @@ class StaffSupportViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin,
         from .support_staff import inbox, row
         self._need("view")
         page = self.paginate_queryset(inbox(request.query_params, request.user))
-        return self.get_paginated_response([row(t) for t in page])
+        from apps.common.pii import for_viewer
+        return self.get_paginated_response(for_viewer(request.user, [row(t) for t in page]))
 
     def retrieve(self, request, *args, **kwargs):
+        from apps.common.pii import for_viewer
+
         from .support_staff import detail
         self._need("view")
-        return Response(detail(self.get_object().pk))
+        return Response(for_viewer(request.user, detail(self.get_object().pk)))
 
     @extend_schema(tags=["Support"], summary="Tab counts for the inbox")
     @action(detail=False, methods=["get"])
@@ -659,6 +662,38 @@ class CustomerAdminViewSet(mixins.UpdateModelMixin, viewsets.ReadOnlyModelViewSe
             from rest_framework.exceptions import PermissionDenied
             raise PermissionDenied("You lack 'edit' on orders & customers.")
 
+    def _need_edit(self):
+        from apps.accounts.permissions import has_area_permission
+        if not has_area_permission(self.request.user, "orders_customers", "edit"):
+            raise PermissionDenied("You lack 'edit' on orders customers.")
+
+    @extend_schema(tags=["Customers (admin)"], summary="Unlock an account locked with 'Not you?'",
+                   request=None, responses=OpenApiTypes.OBJECT)
+    @action(detail=True, methods=["post"])
+    def unlock(self, request, pk=None):
+        """After checking with the customer: unfreeze payouts and wallet spending. Audited."""
+        self._need_edit()
+        c = self.get_object()
+        c.payouts_frozen = False
+        c.save(update_fields=["payouts_frozen", "updated_at"])
+        from apps.platform.services import record_audit
+        record_audit("customer_unlocked", actor=request.user, target_type="customer", target_id=c.id,
+                     target_ref=c.phone, metadata={})
+        return Response({"payouts_frozen": False})
+
+    @extend_schema(tags=["Customers (admin)"], summary="Approve a payout number flagged for review",
+                   request=None, responses=OpenApiTypes.OBJECT)
+    @action(detail=True, methods=["post"], url_path="approve-payout")
+    def approve_payout(self, request, pk=None):
+        """The wallet name didn't match: Ops checked with the customer. The 48h hold still applies."""
+        self._need_edit()
+        c = self.get_object()
+        c.payout_needs_review = False
+        c.save(update_fields=["payout_needs_review", "updated_at"])
+        from apps.platform.services import record_audit
+        record_audit("payout_number_approved", actor=request.user, target_type="customer", target_id=c.id,
+                     target_ref=c.phone, metadata={})
+        return Response({"payout_needs_review": False})
 
 
 class CustomerAddressViewSet(viewsets.ModelViewSet):
@@ -935,7 +970,11 @@ class ShopUploadSignView(APIView):
             folder = folder_for("customers", request.user.id)
         formats = "jpg,jpeg,png,webp,heic" + (",pdf" if purpose == "support" else "")
         try:
-            data = build_upload_signature(folder, extra={"allowed_formats": formats})
+            extra = {"allowed_formats": formats}
+            if purpose != "support":   # support may be a PDF; requests, reviews, avatars are images
+                # Re-encoded on arrival, so the stored photo has no hidden data (EXIF GPS location).
+                extra["transformation"] = "c_limit,w_2400,h_2400"
+            data = build_upload_signature(folder, extra=extra)
         except CloudinaryNotConfigured:
             return Response({"code": "storage_unconfigured",
                              "detail": "Image storage is not configured."}, status=503)

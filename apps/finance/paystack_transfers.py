@@ -35,3 +35,14 @@ def create_refund(*, transaction_reference, amount_pesewas):
                       headers=_headers(), timeout=20)
     resp.raise_for_status()
     return resp.json()["data"]
+
+
+def ghs_balance():
+    """The Paystack balance in GHS (cedis), or None if Paystack doesn't report one."""
+    from decimal import Decimal
+    resp = httpx.get(f"{settings.PAYSTACK_BASE_URL}/balance", headers=_headers(), timeout=20)
+    resp.raise_for_status()
+    for row in resp.json().get("data") or []:
+        if row.get("currency") == "GHS":
+            return Decimal(row.get("balance", 0)) / 100
+    return None

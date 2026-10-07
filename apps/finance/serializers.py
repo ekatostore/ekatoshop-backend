@@ -38,7 +38,7 @@ class RefundSerializer(serializers.ModelSerializer):
                   "destination_masked", "status", "failure_code", "failure_reason",
                   "resolution", "resolution_note", "attempts", "last_attempt_at",
                   "escalated", "notify_buyer", "awaiting_number_approval",
-                  "pending_number_masked", "sla_due_at", "completed_at", "created_at"]
+                  "pending_number_masked", "sla_due_at", "completed_at", "created_at", "held_for_review", "review_reason"]
 
     def _is_wallet(self, obj):
         return obj.resolution == "store_credit" or obj.destination_method == "wallet"
@@ -160,6 +160,8 @@ class OwnerSweepSerializer(serializers.Serializer):
 
 class CancelOrderSerializer(serializers.Serializer):
     reason = serializers.CharField(required=False, allow_blank=True, default="")
+    to_wallet = serializers.BooleanField(required=False, default=False,
+                                         help_text="Instant wallet credit instead (if Refunds > destination allows it).")
 
 
 from .models import ReconciliationLine, ReconciliationRun, Settlement  # noqa: E402

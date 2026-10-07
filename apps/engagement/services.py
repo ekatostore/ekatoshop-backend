@@ -115,13 +115,8 @@ def consume_payout_link(token, momo_number):
         number = normalize_phone(momo_number)
     except DjangoValidationError as exc:
         raise ValidationError({"momo_number": "Enter a valid phone number."}) from exc
-    customer.momo_payout_number = number
-    from apps.platform.services import record_audit
-    record_audit("payout_number_updated", actor=None, target_type="customer",
-                 target_id=customer.id, target_ref=customer.phone,
-                 metadata={"via": "secure_link"})
-    customer.paystack_recipient_code = ""   # force a fresh recipient on next payout
-    customer.save(update_fields=["momo_payout_number", "paystack_recipient_code", "updated_at"])
+    from apps.accounts.payout import set_payout_number
+    set_payout_number(customer, number, via="secure_link")   # hold, name check, alerts, flags
     link.used_at = timezone.now()
     link.save(update_fields=["used_at", "updated_at"])
     return customer

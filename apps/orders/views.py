@@ -16,6 +16,7 @@ from django.utils import timezone
 from django_filters.rest_framework import DjangoFilterBackend
 from drf_spectacular.types import OpenApiTypes
 from drf_spectacular.utils import OpenApiParameter, extend_schema, extend_schema_view
+from rest_framework.exceptions import PermissionDenied
 from rest_framework import mixins, status, viewsets
 from rest_framework.decorators import action
 from rest_framework.filters import OrderingFilter
@@ -113,6 +114,9 @@ class ShopOrderViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin,
         if not address and not ship_to.get("region"):
             return api_error("delivery_required",
                              "Choose a saved address or a delivery region.", 400)
+        from apps.accounts.stepup import needs_step_up
+        if needs_step_up(request.user, request.auth, address=address, use_wallet=d.get("use_wallet", False)):
+            return api_error("step_up_required", "For your safety, confirm it's you with a code sent to your phone.", 403)
         if d.get("expected_total") is not None:
             q = pricing.quote(campaign=campaign, quantity=d["quantity"], customer=request.user,
                               address=address, ship_to=ship_to, use_wallet=d.get("use_wallet", False))
@@ -310,6 +314,9 @@ class PaystackWebhookView(APIView):
                 from . import payments as pay_flow
                 pay_flow.confirm_from_paystack(payment, data)    # amount + currency checked
                 obj.related_payment = payment
+        elif event in ("charge.dispute.create", "charge.dispute.remind", "charge.dispute.resolve"):
+            from apps.finance import services as fin
+            fin.record_dispute(event, data)
         elif event in ("refund.processed", "refund.failed"):
             from apps.finance import services as fin
             fin.paystack_refund_event(event, data)
@@ -453,11 +460,33 @@ class AdminOrderViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin,
         self._require("edit")
         ser = RecordManualPaymentSerializer(data=request.data)
         ser.is_valid(raise_exception=True)
-        payment = services.record_manual_payment(
-            self.get_object(), actor=request.user, **ser.validated_data)
+        order = self.get_object()
+        from apps.finance import approvals
+        amount = ser.validated_data.get("amount") or order.total_amount
+        if approvals.needed(amount, request.user):
+            d = dict(ser.validated_data)
+            payload = {**d, "amount": str(d["amount"]) if d.get("amount") is not None else None,
+                       "paid_at": d["paid_at"].isoformat() if d.get("paid_at") else None}
+            a = approvals.request("manual_payment", target_id=order.id, target_ref=order.code,
+                                  amount=amount, actor=request.user, payload=payload)
+            return Response({"detail": "Waiting for a second approver.", "approval_id": str(a.id),
+                             "status": "awaiting_approval"}, status=status.HTTP_202_ACCEPTED)
+        payment = services.record_manual_payment(order, actor=request.user, **ser.validated_data)
         return Response({"detail": "Payment recorded.",
                          "payment_id": str(payment.id), "status": payment.status},
                         status=status.HTTP_201_CREATED)
+
+    @extend_schema(tags=["Orders (admin)"], summary="Hand over: confirm the buyer's code (proof of delivery)",
+                   request=None, responses={200: None})
+    @action(detail=True, methods=["post"], url_path="hand-over")
+    def hand_over(self, request, pk=None):
+        from apps.accounts.permissions import has_area_permission
+        if not (has_area_permission(request.user, "shipments", "edit")
+                or has_area_permission(request.user, "orders_customers", "edit")):
+            raise PermissionDenied("You can't hand orders over.")
+        from .handover import hand_over
+        o = hand_over(self.get_object().id, (request.data or {}).get("code", ""), request.user)
+        return Response({"status": o.status, "delivered_at": o.delivered_at})
 
     @extend_schema(tags=["Orders (admin)"], summary="Cancel & refund (staff)",
                    request=StaffCancelSerializer, responses={201: CancelOrderResponse})

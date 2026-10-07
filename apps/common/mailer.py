@@ -45,7 +45,9 @@ def footer_for(audience: str, reason: str = "", *, manage: bool = False) -> Foot
         f"WhatsApp {_national(c['support_whatsapp'])}" if c.get("support_whatsapp") else "",
         c.get("support_email") or "",
     ) if x)
-    return Footer(reason=reason or f"You’re getting this because you have an {BRAND} account.",
+    # Every customer email also warns about impersonation (kept even when a reason is set).
+    return Footer(reason=(reason or f"You’re getting this because you have an {BRAND} account.")
+                  + " We never ask you to send money to a personal number. Every payment happens in the Ekatostore app.",
                   help_url=f"{site}/support" if site else "", contact=contact, address=address,
                   manage_url=f"{site}/account/notifications" if (manage and site) else "")
 

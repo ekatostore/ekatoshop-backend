@@ -82,6 +82,12 @@ class Refund(TimeStampedUUIDModel):
     notify_buyer = models.BooleanField(default=True)   # send refund.completed on payout
     # A manually entered payout number waits for Owner approval before use.
     pending_number = models.CharField(max_length=20, blank=True)
+    # An Owner-approved MoMo number for THIS refund only (exception path); never the profile.
+    payout_number = models.CharField(max_length=20, blank=True)
+    # Not sent automatically (over the instant limit, or a risk rule): Ops approves by
+    # processing it - the batch and the instant worker skip it.
+    held_for_review = models.BooleanField(default=False, db_index=True)
+    review_reason = models.CharField(max_length=200, blank=True)
     pending_number_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL,
                                           null=True, blank=True, related_name="+")
 
@@ -160,3 +166,40 @@ class ReconciliationLine(TimeStampedUUIDModel):
 
     def __str__(self):
         return f"{self.result}:{self.provider_ref or self.matched_ref}"
+
+
+class MoneyApproval(TimeStampedUUIDModel):
+    """Two-person rule: a money action at or above Refunds > second approver from waits
+    here until a DIFFERENT staff member with approval rights approves it."""
+
+    KINDS = [("manual_payment", "Recorded payment"), ("refund", "Refund"), ("store_credit", "Refund to store credit")]
+    STATUSES = [("pending", "Pending"), ("approved", "Approved"), ("rejected", "Rejected")]
+
+    kind = models.CharField(max_length=16, choices=KINDS)
+    target_id = models.UUIDField(db_index=True)                 # order (payment) or refund
+    target_ref = models.CharField(max_length=32)                # its code, for people
+    amount = models.DecimalField(max_digits=14, decimal_places=2)
+    payload = models.JSONField(default=dict, blank=True)        # what to do once approved
+    status = models.CharField(max_length=10, choices=STATUSES, default="pending", db_index=True)
+    requested_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="+")
+    decided_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, null=True, blank=True,
+                                   related_name="+")
+    decided_at = models.DateTimeField(null=True, blank=True)
+    note = models.CharField(max_length=500, blank=True)
+
+
+class PaystackDispute(TimeStampedUUIDModel):
+    """A chargeback / dispute Paystack told us about (charge.dispute.* webhooks)."""
+
+    paystack_id = models.CharField(max_length=64, unique=True)
+    payment = models.ForeignKey("orders.Payment", on_delete=models.SET_NULL, null=True, blank=True,
+                                related_name="disputes")
+    order = models.ForeignKey("orders.Order", on_delete=models.SET_NULL, null=True, blank=True,
+                              related_name="disputes")
+    amount = models.DecimalField(max_digits=14, decimal_places=2, default=0)
+    status = models.CharField(max_length=40, blank=True)          # Paystack's status
+    category = models.CharField(max_length=40, blank=True)        # e.g. chargeback, fraud
+    resolution = models.CharField(max_length=60, blank=True)
+    respond_by = models.DateTimeField(null=True, blank=True)
+    resolved_at = models.DateTimeField(null=True, blank=True)
+    raw = models.JSONField(default=dict, blank=True)

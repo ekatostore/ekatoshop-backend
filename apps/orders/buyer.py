@@ -53,10 +53,15 @@ def latest_refund(o):
         return None
     from apps.finance.services import refund_destination
     d = refund_destination(r)
+    t = r.transfer
     return {"id": str(r.id), "code": r.code, "amount": str(r.amount), "status": r.status,
             "destination_method": d["method"], "destination_provider": d["provider"],
             "destination_masked": d["masked"], "expected_by": r.sla_due_at,
-            "completed_at": r.completed_at}
+            "completed_at": r.completed_at,
+            # tracker: Requested -> Sent -> Received (and the reference to quote to a bank / network)
+            "requested_at": r.created_at, "sent_at": r.last_attempt_at,
+            "held_for_review": r.held_for_review,
+            "reference": (t.reference if t else None)}
 
 
 def status_label(o):

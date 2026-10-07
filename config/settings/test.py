@@ -42,3 +42,13 @@ SCHEDULED_TASK_LOCKS = False
 
 # Tests send through the log-only stubs (no provider keys); the not-connected path is tested explicitly.
 NOTIFICATIONS_ALLOW_STUBS = True
+
+# Most tests use staff without 2FA; test_staff_controls switches the gate on.
+STAFF_2FA_REQUIRED = False
+# Existing cancel tests expect an immediate cancellation; test_refund_extras covers the window.
+CANCEL_UNDO_MINUTES = 0
+# Older shipment / order tests expect the previous behaviour; test_stage5b and
+# test_section9b switch these on explicitly.
+HANDOVER_CODE_REQUIRED = False
+RISK_HOLD_FROM = 10**9
+

@@ -41,6 +41,9 @@ def _geo_fields(ip):
 
 
 def _staff_ttl():
+    minutes = getattr(settings, "STAFF_SESSION_IDLE_MINUTES", None)
+    if minutes:
+        return timedelta(minutes=int(minutes))      # signed out after this long idle
     return timedelta(hours=getattr(settings, "STAFF_SESSION_IDLE_HOURS", 8))
 
 

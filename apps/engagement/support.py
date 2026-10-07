@@ -17,7 +17,8 @@ from .enums import AuthorType, SupportStatus
 from .models import SupportMessage, SupportThread
 
 TOPICS = {"delivery": "Delivery", "refund": "Refund", "address": "Delivery address",
-          "damaged": "Damaged item", "payment": "Payment", "other": "Question"}
+          "damaged": "Damaged item", "payment": "Payment", "other": "Question",
+          "scam": "Scam report"}
 MAX_BODY = 4000
 MAX_ATTACHMENTS = 5
 MAX_BYTES = 10 * 1024 * 1024
@@ -232,6 +233,9 @@ def open_thread(customer, *, topic, body, order=None, subject="", attachments=No
     t = SupportThread.objects.create(customer=customer, order=order, subject=subject[:160],
                                      topic=topic, last_activity_at=timezone.now())
     add_message(t, body=body, by_customer=customer, attachments=files, client_id=client_id)
+    if topic == "scam":                    # possible impersonation - tell staff now
+        from apps.notifications import staff_alerts
+        staff_alerts.safe(staff_alerts.scam_report, t)
     return t, False
 
 

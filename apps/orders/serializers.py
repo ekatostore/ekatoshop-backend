@@ -3,6 +3,8 @@ from drf_spectacular.types import OpenApiTypes
 from drf_spectacular.utils import extend_schema_field
 from rest_framework import serializers
 
+from apps.common.pii import PiiMaskMixin
+
 from apps.common.drf_fields import LenientDecimalField
 from . import enums
 from .models import Order, OrderEvent, Payment
@@ -88,6 +90,27 @@ class CustomerOrderSerializer(serializers.ModelSerializer):
     campaign_progress = serializers.SerializerMethodField()
     can_cancel_until = serializers.SerializerMethodField()
 
+    cancel_undo_until = serializers.SerializerMethodField()
+
+    def get_cancel_undo_until(self, obj):
+        """While a cancellation is waiting: until when the buyer can undo it."""
+        from apps.finance.cancellations import undo_until
+        u = undo_until(obj)
+        return u.isoformat() if u else None
+
+    handover_code = serializers.SerializerMethodField()
+
+    def get_handover_code(self, obj) -> str | None:
+        """Only while it's waiting to be handed over - the buyer gives it at handover."""
+        return obj.handover_code if obj.ready_for_handover_at and obj.status != "delivered" else None
+
+    refund_wallet_option = serializers.SerializerMethodField()
+
+    def get_refund_wallet_option(self, obj) -> bool:
+        """Cancel sheet: may the buyer choose instant wallet credit instead?"""
+        from apps.platform.services import get_setting
+        return get_setting("refund", "destination", "original_only") == "original_or_wallet"
+
     class Meta:
         model = Order
         fields = ["id", "code", "campaign", "campaign_code", "campaign_title",
@@ -97,7 +120,8 @@ class CustomerOrderSerializer(serializers.ModelSerializer):
                   "campaign_progress", "can_cancel_until", "created_at", "status_label",
                   "image_url", "shipment", "refund", "cancelled_at", "cancelled_by",
                   "cancel_reason", "campaign_card", "ship_to", "timeline", "events",
-                  "status_note", "delivered_at", "can_review", "review"]
+                  "status_note", "delivered_at", "can_review", "review", "refund_wallet_option",
+                  "handover_code", "ready_for_handover_at", "cancel_undo_until"]
 
     status_label = serializers.SerializerMethodField()
     image_url = serializers.SerializerMethodField()
@@ -218,7 +242,7 @@ class PaymentSerializer(serializers.ModelSerializer):
 _STATUS_WORD = {"sms": "SMS", "push": "Push", "whatsapp": "WhatsApp", "email": "Email"}
 
 
-class AdminOrderSerializer(serializers.ModelSerializer):
+class AdminOrderSerializer(PiiMaskMixin, serializers.ModelSerializer):
     """Admin order. PO / shipment / refund fields come from annotations added
     by AdminOrderViewSet.get_queryset(); they are null when not applicable."""
     events = serializers.SerializerMethodField()
@@ -252,6 +276,7 @@ class AdminOrderSerializer(serializers.ModelSerializer):
                   "unit_price_locked", "delivery_fee", "vat_amount", "total_amount",
                   "status", "escrow_state", "is_held", "hold_reason", "hold_reason_code",
                   "placed_via", "ship_to_snapshot", "region", "cancel_reason",
+                  "ready_for_handover_at", "handed_over_at",
                   "purchase_order_id", "po_code",
                   "shipment_id", "shipment_stage", "shipment_location",
                   "refund_id", "refund_status", "next_action",
@@ -376,6 +401,23 @@ class RecordManualPaymentSerializer(serializers.Serializer):
     note = serializers.CharField(required=False, allow_blank=True, default="")
     provider = serializers.CharField(required=False, allow_blank=True, default="",
                                      max_length=40, help_text='e.g. "MTN MoMo", "GCB Bank"')
+    payer_phone = serializers.CharField(
+        required=False, allow_blank=True, default="", max_length=20,
+        help_text="The MoMo number that paid (recommended for Mobile Money): refunds go back to it.")
+
+    def validate(self, attrs):
+        from django.core.exceptions import ValidationError as DjangoValidationError
+
+        from apps.accounts.services import normalize_phone
+        # Optional (older callers don't send it). Without it, a refund of this payment waits
+        # for an Owner-approved destination - slower, never misdirected. Ops asks for it.
+        number = (attrs.get("payer_phone") or "").strip()
+        if number:
+            try:
+                attrs["payer_phone"] = normalize_phone(number)
+            except DjangoValidationError:
+                raise serializers.ValidationError({"payer_phone": "Enter a valid phone number."}) from None
+        return attrs
 
 
 

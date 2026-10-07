@@ -154,6 +154,12 @@ class Customer(TimeStampedUUIDModel):
     password = models.CharField(max_length=128, blank=True)  # optional (OTP-only ok)
 
     momo_payout_number = EncryptedTextField(blank=True, default="")
+    # Protected payout number (apps/accounts/payout.py): a new number can't be paid to until
+    # payout_hold_until; a name mismatch needs Ops review; "Lock my account" freezes payouts.
+    payout_set_at = models.DateTimeField(null=True, blank=True)
+    payout_hold_until = models.DateTimeField(null=True, blank=True)
+    payout_needs_review = models.BooleanField(default=False)
+    payouts_frozen = models.BooleanField(default=False)
     paystack_recipient_code = EncryptedTextField(blank=True, default="")
 
     preferred_channel = models.CharField(
@@ -268,6 +274,8 @@ class CustomerSession(_SessionBase):
     customer = models.ForeignKey(
         Customer, on_delete=models.CASCADE, related_name="sessions",
     )
+    # Confirmed with a code on this device (checkout step-up, apps/accounts/stepup.py).
+    step_up_at = models.DateTimeField(null=True, blank=True)
 
     def __str__(self):
         return f"customer-session:{self.customer_id}"

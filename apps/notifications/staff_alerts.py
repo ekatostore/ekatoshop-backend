@@ -24,9 +24,22 @@ KINDS = {
     "shipment_exception": ("shipments", False),
     "refund_overdue": ("refunds_payouts", False),
     "payout_failed": ("refunds_payouts", False),
+    "refund_review": ("refunds_payouts", False),
+    "paystack_low_balance": ("ledger_finance", False),
     "float_cover": ("ledger_finance", False),
     "recon_unmatched": ("ledger_finance", False),
     "new_sign_in": ("", False),
+    "staff_new_device": ("settings_admin", False),
+    "approval_needed": ("refunds_payouts", True),
+    "manual_unmatched": ("ledger_finance", False),
+    "payout_flag": ("orders_customers", False),
+    "customer_locked": ("orders_customers", False),
+    "payment_mismatch": ("ledger_finance", True),
+    "refund_spike": ("refunds_payouts", False),
+    "staff_login_failures": ("settings_admin", False),
+    "scam_report": ("messaging", False),
+    "dispute_opened": ("ledger_finance", True),
+    "risk_hold": ("orders_customers", False),
     "sms_ceiling": ("settings_admin", False),
     "sms_provider": ("settings_admin", False),
     "channel_not_connected": ("settings_admin", False),
@@ -151,6 +164,19 @@ def payout_failed(refund):
                 dedupe_key=f"payout_failed:{refund.id}")
 
 
+def refund_held(refund):
+    return emit("refund_review", title=f"Refund {refund.code} needs approval",
+                body=f"{_cedis(refund.amount)} · {refund.review_reason}", tone="warn",
+                target_type="refund", target_id=refund.id, target_ref=refund.code,
+                dedupe_key=f"refund_review:{refund.id}")
+
+
+def paystack_low_balance(balance, floor):
+    return emit("paystack_low_balance", title="Paystack balance is low",
+                body=f"{_cedis(balance)} left (alert below {_cedis(floor)}) - instant refunds may fail. Top up.",
+                tone="bad", target_type="", dedupe_key=None)
+
+
 def refunds_overdue(refunds):
     for r in refunds:
         emit("refund_overdue", title=f"Refund {r.code} is almost overdue",
@@ -166,6 +192,85 @@ def recon_unmatched(run, unmatched):
                 target_type="reconciliation", target_id=run.id,
                 target_ref=f"{run.provider}:{run.statement_date}",
                 dedupe_key=f"recon_unmatched:{run.id}")
+
+
+def staff_new_device(staff, attempt):
+    """To Owners/admins: someone ELSE signed in from a device or place not seen before."""
+    from apps.accounts.security import device_label
+    return emit("staff_new_device", title=f"{staff.full_name or staff.email} signed in from a new device",
+                body=f"{device_label(attempt.user_agent)} · {attempt.location or attempt.ip or 'unknown location'}",
+                tone="warn", target_type="staff_user", target_id=staff.id, target_ref=staff.email,
+                dedupe_key=f"staff_new_device:{attempt.id}")
+
+
+def approval_needed(approval):
+    return emit("approval_needed", title=f"Second approval needed: {approval.get_kind_display()}",
+                body=f"{_cedis(approval.amount)} · {approval.target_ref} · asked by "
+                     f"{approval.requested_by.full_name or approval.requested_by.email}",
+                tone="warn", target_type="approval", target_id=approval.id, target_ref=approval.target_ref,
+                dedupe_key=f"approval_needed:{approval.id}")
+
+
+def payout_flag(customer, why):
+    return emit("payout_flag", title=f"Payout number changed: check {customer.full_name or customer.phone}",
+                body=f"Flagged because the {why}. Payouts to it are on hold.", tone="warn",
+                target_type="customer", target_id=customer.id, target_ref=customer.phone,
+                dedupe_key=None)
+
+
+def customer_locked(customer):
+    return emit("customer_locked", title=f"{customer.full_name or customer.phone} locked their account",
+                body="They used the 'Not you?' link: signed out everywhere, payouts and wallet frozen. "
+                     "Contact them before unfreezing.", tone="bad",
+                target_type="customer", target_id=customer.id, target_ref=customer.phone,
+                dedupe_key=f"customer_locked:{customer.id}")
+
+
+def payment_mismatch(order, detail):
+    return emit("payment_mismatch", title=f"Payment amount mismatch on {order.code}",
+                body=f"{detail}. The order is held - check before releasing.", tone="bad",
+                target_type="order", target_id=order.id, target_ref=order.code,
+                dedupe_key=f"payment_mismatch:{order.id}")
+
+
+def refund_spike(count, hours):
+    return emit("refund_spike", title=f"{count} refunds in the last {hours} hours",
+                body="More cancellations than usual - check for a product, supplier or abuse problem.",
+                tone="warn", target_type="", dedupe_key=None)
+
+
+def staff_login_failures(count, minutes):
+    return emit("staff_login_failures", title=f"{count} failed staff sign-ins in {minutes} minutes",
+                body="Someone may be guessing staff passwords. Check Settings > Team > sign-in activity.",
+                tone="bad", target_type="", dedupe_key=None)
+
+
+def scam_report(thread):
+    return emit("scam_report", title="Scam report from a customer",
+                body=(thread.subject or "Someone may be impersonating Ekatostore")[:160], tone="bad",
+                target_type="support_thread", target_id=thread.id, target_ref=thread.subject[:60],
+                dedupe_key=f"scam_report:{thread.id}")
+
+
+def dispute_opened(d):
+    due = d.respond_by.strftime("%d %b") if d.respond_by else "soon"
+    return emit("dispute_opened", title=f"Paystack dispute on {d.order.code if d.order_id else 'a payment'}",
+                body=f"{_cedis(d.amount)} · respond by {due} - proof of delivery is on the Disputes page.",
+                tone="bad", target_type="dispute", target_id=d.id, target_ref=d.paystack_id,
+                dedupe_key=f"dispute:{d.paystack_id}:{d.status}")
+
+
+def risk_hold(order, reasons):
+    return emit("risk_hold", title=f"Order {order.code} held for a quick check",
+                body=" + ".join(reasons) + ". Call the buyer, then release it.", tone="warn",
+                target_type="order", target_id=order.id, target_ref=order.code,
+                dedupe_key=f"risk_hold:{order.id}")
+
+
+def manual_unmatched(count, total):
+    return emit("manual_unmatched", title=f"{count} manual payment(s) not matched to a deposit",
+                body=f"{_cedis(total)} recorded by staff with no matching bank/MoMo statement line yet - check them.",
+                tone="warn", target_type="", dedupe_key=None)
 
 
 def new_sign_in(staff, attempt):

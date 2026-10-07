@@ -7,12 +7,15 @@ app_name = "finance"
 
 router = DefaultRouter()
 router.register("refunds", views.RefundViewSet, basename="refund")
+router.register("approvals", views.MoneyApprovalViewSet, basename="money-approval")
 router.register("transfers", views.TransferViewSet, basename="transfer")
 router.register("settlements", views.SettlementViewSet, basename="settlement")
 router.register("reconciliations", views.ReconciliationViewSet, basename="recon")
 
 urlpatterns = [
     path("refunds/run-batch/", views.RunRefundBatchView.as_view(), name="refund-batch"),
+    path("daily-report/", views.DailyReportView.as_view(), name="daily-report"),
+    path("disputes/", views.DisputeListView.as_view(), name="disputes"),
     path("refunds/<uuid:refund_id>/process/", views.ProcessRefundView.as_view(),
          name="refund-process"),
     path("refunds/<uuid:refund_id>/resolve/", views.ResolveRefundView.as_view(),

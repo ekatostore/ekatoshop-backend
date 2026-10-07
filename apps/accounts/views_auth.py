@@ -459,6 +459,8 @@ class StaffMeView(APIView):
             "avatar_url": staff.avatar_url or None,
             "role": staff.role_name, "is_superuser": staff.is_superuser,
             "two_factor_enabled": staff.two_factor_enabled,
+            "two_factor_required": bool(getattr(settings, "STAFF_2FA_REQUIRED", True)
+                                        and not staff.two_factor_enabled),
             "can_move_money": can_move_money(staff),
             "permissions": staff_permissions(staff),
         })

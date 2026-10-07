@@ -262,6 +262,7 @@ def draw_receipt(r: dict, *, payment_label: str | None = None, support: dict | N
     help_line = " · ".join(b for b in help_bits if b)
     c.drawString(M, 48, f"Questions about this order? {help_line}" if help_line else "Questions about this order? Chat with us from your order page.")
     c.drawRightString(W - M, 48, site)
+    c.drawString(M, 36, "We never ask you to send money to a personal number. Every payment happens in the Ekatostore app.")
 
     c.showPage()
     c.save()

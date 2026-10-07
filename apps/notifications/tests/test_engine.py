@@ -29,6 +29,8 @@ def test_i18n_uses_twi_body(campaign_factory, customer_factory):
     c = campaign_factory("N002", moq=10)
     cust = customer_factory("0205551120", lang="tw")
     order = paid_order(cust, c)
+    from apps.platform.models import Setting   # refunds over the instant limit wait for staff
+    Setting.objects.update_or_create(group="refund", defaults={"payload": {"instant_limit": 1000000}})
     refund = fin.cancel_order(order, cust)
     fin.process_refund(refund.id, cust and None or None)  # actor None ok
     refund.refresh_from_db()

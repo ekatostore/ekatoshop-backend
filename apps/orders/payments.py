@@ -209,6 +209,8 @@ def _amount_mismatch(payment, data):
                            "paid": data.get("amount"), "currency": data.get("currency"),
                            "expected_pesewas": _pesewas(payment.amount)})
     logger.warning("Paystack amount mismatch on %s", payment.paystack_reference)
+    from apps.notifications import staff_alerts
+    staff_alerts.safe(staff_alerts.payment_mismatch, order, payment.failure_reason)
 
 
 def save_card(payment, data):

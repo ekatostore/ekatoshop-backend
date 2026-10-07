@@ -269,7 +269,17 @@ CORS_ALLOWED_ORIGINS = env.list("CORS_ALLOWED_ORIGINS", default=[])
 CORS_ALLOW_CREDENTIALS = True
 
 # --- Identity / sessions (Phase 1b) --------------------------------------
-STAFF_SESSION_IDLE_HOURS = 8
+STAFF_SESSION_IDLE_HOURS = 8   # legacy; STAFF_SESSION_IDLE_MINUTES wins
+# Staff are signed out after this long with no activity (each request extends it).
+STAFF_SESSION_IDLE_MINUTES = env.int("STAFF_SESSION_IDLE_MINUTES", default=30)
+# Every staff member must set up two-step verification before using Ops.
+STAFF_2FA_REQUIRED = env.bool("STAFF_2FA_REQUIRED", default=True)
+# Proof of delivery: orders are delivered only when staff enter the buyer's handover code.
+HANDOVER_CODE_REQUIRED = env.bool("HANDOVER_CODE_REQUIRED", default=True)
+# A buyer's cancellation waits this long (they can undo it) before it happens. 0 = at once.
+CANCEL_UNDO_MINUTES = env.int("CANCEL_UNDO_MINUTES", default=5)
+# Orders at or above this from a new account to a new address are held for a quick check.
+RISK_HOLD_FROM = env.int("RISK_HOLD_FROM", default=5000)
 CUSTOMER_SESSION_DAYS = 30
 PASSWORD_RESET_MINUTES = 30
 TWOFA_PENDING_MINUTES = 10
@@ -285,7 +295,7 @@ EMAIL_BACKEND = env(
     "EMAIL_BACKEND",
     default="apps.common.email_backends.ResendEmailBackend" if RESEND_API_KEY else "django.core.mail.backends.console.EmailBackend",
 )
-DEFAULT_FROM_EMAIL = env("DEFAULT_FROM_EMAIL", default="Ekatostore <no-reply@notifications.ekatostore.com>")
+DEFAULT_FROM_EMAIL = env("DEFAULT_FROM_EMAIL", default="Ekatostore <no-reply@ekatostore.co>")
 
 # ---- Notification channels ----
 # A channel without a provider (WhatsApp, push - or email/SMS with no API key)
@@ -330,6 +340,22 @@ REFUND_ESCALATE_DAYS_BEFORE_DUE = 1
 # a fresh disk, and with a file every daily job ran again on each deploy.
 CELERY_BEAT_SCHEDULER = "django_celery_beat.schedulers:DatabaseScheduler"
 CELERY_BEAT_SCHEDULE = {
+    "check-unmatched-manual-payments": {
+        "task": "apps.finance.tasks.check_unmatched_manual_payments",
+        "schedule": crontab(hour=10, minute=0),
+    },
+    "sweep-cancellations": {
+        "task": "apps.finance.tasks.sweep_cancellations",
+        "schedule": crontab(minute="*"),
+    },
+    "check-refund-spike": {
+        "task": "apps.finance.tasks.check_refund_spike",
+        "schedule": crontab(minute=30),
+    },
+    "check-paystack-balance": {
+        "task": "apps.finance.tasks.check_paystack_balance",
+        "schedule": crontab(minute=15),
+    },
     "daily-refund-batch": {
         "task": "apps.finance.tasks.daily_refund_batch",
         "schedule": crontab(hour=9, minute=0),  # 09:00 GMT

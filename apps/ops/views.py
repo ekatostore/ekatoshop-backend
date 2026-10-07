@@ -46,8 +46,9 @@ class GlobalSearchView(APIView):
             limit = max(1, min(20, int(qp.get("limit", 5))))
         except ValueError:
             limit = 5
-        return Response(search(request.user, qp.get("q", ""), groups=groups or None,
-                               limit=limit))
+        from apps.common.pii import for_viewer
+        return Response(for_viewer(request.user, search(request.user, qp.get("q", ""), groups=groups or None,
+                                                        limit=limit)))
 
 
 @extend_schema_view(

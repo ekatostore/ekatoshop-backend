@@ -4,6 +4,9 @@ Finance API. Payouts (process/resolve/batch/sweep) require the hard money guard
 money). Customers can cancel their own order while the campaign is still short.
 """
 import django_filters
+from datetime import timedelta
+
+from django.utils import timezone
 from django.shortcuts import get_object_or_404
 from drf_spectacular.types import OpenApiTypes
 from drf_spectacular.utils import (
@@ -106,7 +109,13 @@ class _MoneyView(APIView):
 class ProcessRefundView(_MoneyView):
     def post(self, request, refund_id):
         _require_approve(request.user, "refunds_payouts")
-        get_object_or_404(Refund, id=refund_id)
+        refund = get_object_or_404(Refund, id=refund_id)
+        from . import approvals
+        if approvals.needed(refund.amount, request.user):
+            a = approvals.request("refund", target_id=refund.id, target_ref=refund.code,
+                                  amount=refund.amount, actor=request.user)
+            return Response({"detail": "Waiting for a second approver.", "approval_id": str(a.id),
+                             "status": "awaiting_approval"}, status=202)
         refund = services.process_refund(refund_id, request.user)
         return Response(RefundSerializer(refund).data)
 
@@ -119,9 +128,16 @@ class ProcessRefundView(_MoneyView):
 )
 class ResolveRefundView(_MoneyView):
     def post(self, request, refund_id):
-        get_object_or_404(Refund, id=refund_id)
+        target = get_object_or_404(Refund, id=refund_id)
         ser = ResolveRefundSerializer(data=request.data)
         ser.is_valid(raise_exception=True)
+        from . import approvals
+        if ser.validated_data["resolution"] == "store_credit" and approvals.needed(target.amount, request.user):
+            a = approvals.request("store_credit", target_id=target.id, target_ref=target.code,
+                                  amount=target.amount, actor=request.user,
+                                  payload={"note": ser.validated_data.get("note", "")})
+            return Response({"detail": "Waiting for a second approver.", "approval_id": str(a.id),
+                             "status": "awaiting_approval"}, status=202)
         refund = services.resolve_refund(
             refund_id, ser.validated_data["resolution"], request.user,
             new_number=ser.validated_data.get("new_number", ""),
@@ -214,10 +230,34 @@ class CustomerCancelOrderView(APIView):
                     order.status != "awaiting_moq":
                 return api_error("cancel_closed", "This order can't be cancelled any more - the "
                                  "campaign reached its minimum order.", 409)
-            refund = services.cancel_order(order, request.user,
-                                           reason=ser.validated_data["reason"])
-        return Response({"detail": "Order cancelled; refund queued.",
-                         "refund_code": refund.code}, status=201)
+            from . import cancellations
+            if cancellations.window().total_seconds() > 0:
+                # "Undo cancel": nothing happens until the window passes.
+                until = cancellations.request(order, ser.validated_data["reason"], ser.validated_data["to_wallet"])
+                return Response({"detail": "Cancelling - you can undo this for a few minutes.",
+                                 "undo_until": until.isoformat(), "refund_code": None}, status=202)
+            refund = services.cancel_order(order, request.user, reason=ser.validated_data["reason"],
+                                           to_wallet=ser.validated_data["to_wallet"])
+        detail = ("Order cancelled; refunded to your Ekatostore wallet." if refund.status == "completed"
+                  else "Order cancelled; refund on its way." if not refund.held_for_review
+                  else "Order cancelled; refund being reviewed.")
+        return Response({"detail": detail, "refund_code": refund.code}, status=201)
+
+
+class CustomerUndoCancelView(APIView):
+    """Undo a cancellation within its window (before anything has happened)."""
+    authentication_classes = [CustomerTokenAuthentication]
+    permission_classes = [IsCustomer]
+
+    @extend_schema(tags=["Shop · Orders"], summary="Undo cancel", request=None, responses=OpenApiTypes.OBJECT)
+    def post(self, request, order_id):
+        from apps.common.errors import api_error
+
+        from . import cancellations
+        order = get_object_or_404(Order, id=order_id, customer=request.user)
+        if not cancellations.undo(order):
+            return api_error("undo_closed", "Too late to undo - the cancellation has gone through.", 409)
+        return Response({"detail": "Cancellation undone. Your order is still on."})
 
 
 from rest_framework import mixins  # noqa: E402
@@ -327,6 +367,23 @@ class CustomerRefundViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin,
 
     @extend_schema(tags=["Shop · Refunds"], summary="Take store credit instead",
                    request=None, responses={200: CustomerRefundSerializer})
+    @extend_schema(tags=["Shop · Refunds"], summary="Refund receipt (PDF) - completed refunds only",
+                   responses={(200, "application/pdf"): OpenApiTypes.BINARY})
+    @action(detail=True, methods=["get"], url_path="receipt/pdf")
+    def receipt_pdf(self, request, pk=None):
+        from django.http import HttpResponse
+
+        from apps.common.errors import api_error
+
+        from .refund_receipt import build
+        refund = self.get_object()
+        if refund.status != "completed":
+            return api_error("not_completed", "The receipt is ready once the refund has been paid.", 409)
+        body, name = build(refund)
+        resp = HttpResponse(body, content_type="application/pdf")
+        resp["Content-Disposition"] = f'attachment; filename="{name}"'
+        return resp
+
     @action(detail=True, methods=["post"], url_path="accept-store-credit")
     def accept_store_credit(self, request, pk=None):
         refund = services.customer_accept_store_credit(self.get_object().id, request.user)
@@ -357,3 +414,98 @@ def _require_approve(user, area):
     from apps.accounts.permissions import has_area_permission
     if not has_area_permission(user, area, "approve"):
         raise PermissionDenied(f"You lack 'approve' on {area.replace('_', ' ')}.")
+
+
+class MoneyApprovalViewSet(viewsets.ViewSet):
+    """Second approvals: list, approve, reject (a different person from the requester)."""
+    authentication_classes = [StaffTokenAuthentication]
+    permission_classes = [IsStaff]
+
+    @staticmethod
+    def _row(a):
+        return {"id": str(a.id), "kind": a.kind, "kind_label": a.get_kind_display(), "target_id": str(a.target_id),
+                "target_ref": a.target_ref, "amount": str(a.amount), "status": a.status, "note": a.note,
+                "requested_by": {"id": str(a.requested_by_id), "name": a.requested_by.full_name or a.requested_by.email},
+                "decided_by": ({"id": str(a.decided_by_id), "name": a.decided_by.full_name or a.decided_by.email}
+                               if a.decided_by_id else None),
+                "created_at": a.created_at.isoformat(),
+                "decided_at": a.decided_at.isoformat() if a.decided_at else None}
+
+    @extend_schema(tags=["Finance · Approvals"], summary="Second approvals (filter: status)",
+                   responses=OpenApiTypes.OBJECT)
+    def list(self, request):
+        from apps.accounts.permissions import has_area_permission
+
+        from .models import MoneyApproval
+        if not has_area_permission(request.user, "refunds_payouts", "view"):
+            raise PermissionDenied("You lack 'view' on refunds payouts.")
+        qs = MoneyApproval.objects.select_related("requested_by", "decided_by")
+        st = request.query_params.get("status", "pending")
+        if st != "all":
+            qs = qs.filter(status=st)
+        return Response([self._row(a) for a in qs[:200]])
+
+    def _decide(self, request, pk, approve):
+        from . import approvals
+        a = approvals.decide(pk, request.user, approve=approve, note=str((request.data or {}).get("note", "")))
+        return Response(self._row(a))
+
+    @extend_schema(tags=["Finance · Approvals"], summary="Approve (runs the action)", request=OpenApiTypes.OBJECT,
+                   responses=OpenApiTypes.OBJECT)
+    @action(detail=True, methods=["post"])
+    def approve(self, request, pk=None):
+        return self._decide(request, pk, True)
+
+    @extend_schema(tags=["Finance · Approvals"], summary="Reject", request=OpenApiTypes.OBJECT,
+                   responses=OpenApiTypes.OBJECT)
+    @action(detail=True, methods=["post"])
+    def reject(self, request, pk=None):
+        return self._decide(request, pk, False)
+
+
+class DailyReportView(APIView):
+    """Ops: one day's money in / out / settled, and what needs a person."""
+    authentication_classes = [StaffTokenAuthentication]
+    permission_classes = [IsStaff]
+
+    @extend_schema(tags=["Finance · Reports"], summary="Daily reconciliation report (?date=YYYY-MM-DD)",
+                   responses=OpenApiTypes.OBJECT)
+    def get(self, request):
+        from datetime import date as _date
+
+        from apps.accounts.permissions import has_area_permission
+        if not has_area_permission(request.user, "ledger_finance", "view"):
+            raise PermissionDenied("You lack 'view' on ledger finance.")
+        try:
+            day = _date.fromisoformat(request.query_params.get("date") or "")
+        except ValueError:
+            day = (timezone.localdate() - timedelta(days=1))
+        return Response(services.daily_report(day))
+
+
+class DisputeListView(APIView):
+    """Ops: Paystack disputes with each order's proof of delivery."""
+    authentication_classes = [StaffTokenAuthentication]
+    permission_classes = [IsStaff]
+
+    @extend_schema(tags=["Finance · Disputes"], summary="Disputes (open first)", responses=OpenApiTypes.OBJECT)
+    def get(self, request):
+        from apps.accounts.permissions import has_area_permission
+
+        from .models import PaystackDispute
+        if not has_area_permission(request.user, "ledger_finance", "view"):
+            raise PermissionDenied("You lack 'view' on ledger finance.")
+        rows = []
+        for d in PaystackDispute.objects.select_related("order", "order__handed_over_by").order_by("resolved_at", "-created_at")[:200]:
+            o = d.order
+            rows.append({"id": str(d.id), "paystack_id": d.paystack_id, "amount": f"{d.amount:.2f}", "status": d.status,
+                         "category": d.category, "resolution": d.resolution,
+                         "respond_by": d.respond_by.isoformat() if d.respond_by else None,
+                         "resolved_at": d.resolved_at.isoformat() if d.resolved_at else None,
+                         "order": ({"id": str(o.id), "code": o.code, "status": o.status,
+                                    "delivered_at": o.delivered_at.isoformat() if o.delivered_at else None,
+                                    "handed_over_at": o.handed_over_at.isoformat() if o.handed_over_at else None,
+                                    "handed_over_by": (o.handed_over_by.full_name or o.handed_over_by.email)
+                                    if o.handed_over_by_id else None} if o else None)})
+        return Response(rows)
+

@@ -113,6 +113,8 @@ def checkout(*, customer, campaign_id, tier_id=None, quantity, delivery_fee=None
     applied = Decimal("0")
     if use_wallet:
         locked = Customer.objects.select_for_update().get(id=customer.id)
+        if locked.payouts_frozen:
+            raise ValidationError({"use_wallet": "Your account is locked for your safety. Contact support to unlock it."})
         applied = min(locked.wallet_balance, total)
         if applied > 0:
             locked.wallet_balance = to_money(locked.wallet_balance - applied)
@@ -252,6 +254,15 @@ def confirm_payment(payment_id, *, gateway_fee=None, authorization_code="", acto
     from apps.engagement.saved_alerts import after_units_change
     after_units_change(campaign, before)              # "price drop" to people who saved it
 
+    # Risk check (high value + new account + new address -> held for a quick call). Best-effort.
+    try:
+        with transaction.atomic():
+            from .risk import check as risk_check
+            risk_check(order)
+    except Exception:
+        import logging
+        logging.getLogger("ekatostore.orders").exception("risk check failed")
+
     # Referral credit is best-effort: a hiccup must never roll back the payment.
     try:
         with transaction.atomic():
@@ -270,7 +281,7 @@ def confirm_payment(payment_id, *, gateway_fee=None, authorization_code="", acto
          meta=lambda r, a: {"amount": r.amount, "channel": r.channel, "provider": r.provider,
                             "reference": r.provider_reference or r.paystack_reference})
 def record_manual_payment(order, actor, channel=enums.PaymentChannel.MOBILE_MONEY,
-                          reference="", amount=None, paid_at=None, note="", provider=""):
+                          reference="", amount=None, paid_at=None, note="", provider="", payer_phone=""):
     """Staff records a payment collected off-platform (WhatsApp / walk-in)."""
     payment = Payment.objects.create(
         order=order, channel=channel, amount=(amount or order.total_amount),
@@ -278,7 +289,8 @@ def record_manual_payment(order, actor, channel=enums.PaymentChannel.MOBILE_MONE
         paid_at=paid_at or timezone.now(),
         paystack_reference=(reference or f"manual_{secrets.token_hex(8)}"),
         provider=provider or CHANNEL_PROVIDER_LABEL.get(channel, ""),
-        provider_reference=reference or "")
+        provider_reference=reference or "",
+        payer_phone=payer_phone or "")          # MoMo: where a refund goes back to
     confirm_payment(payment.id, actor=actor)
     payment.refresh_from_db()   # reflect the confirmed status
     if note:

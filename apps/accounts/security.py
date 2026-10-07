@@ -6,6 +6,7 @@ import hmac
 import secrets
 import struct
 import time
+from datetime import timedelta
 
 from django.utils import timezone
 
@@ -72,6 +73,8 @@ def record_attempt(request, *, staff=None, email="", method, result):
         user_agent=ua or "", method=method, result=result, **_geo_fields(ip))
     if result == "success" and staff is not None:
         _maybe_alert_new_sign_in(staff, att)
+    if str(result).startswith("failed"):
+        _maybe_alert_failures()
     return att
 
 
@@ -87,6 +90,10 @@ def _maybe_alert_new_sign_in(staff, att):
                   else seen.filter(ip=att.ip).exists())
     if same_device and same_place:
         return
+    from apps.finance.services import is_owner
+    if not is_owner(staff):                      # Owners hear about everyone else's new devices
+        from apps.notifications import staff_alerts
+        staff_alerts.safe(staff_alerts.staff_new_device, staff, att)
     from apps.common import emails
     from apps.common.links import staff_link
     from apps.common.mailer import send_branded
@@ -96,3 +103,17 @@ def _maybe_alert_new_sign_in(staff, att):
         staff_link("/account")), tags={"type": "staff_new_sign_in"})
     from apps.notifications import staff_alerts
     staff_alerts.safe(staff_alerts.new_sign_in, staff, att)
+
+
+def _maybe_alert_failures(window_minutes=15, limit=10):
+    """Many failed staff sign-ins in a short window (password guessing) -> Owners, hourly at most."""
+    from django.core.cache import cache
+
+    from .models import StaffLoginAttempt
+    n = StaffLoginAttempt.objects.filter(result__startswith="failed",
+                                         at__gte=timezone.now() - timedelta(minutes=window_minutes)).count()
+    if n >= limit and cache.add("staff_login_failures_alerted", 1, 3600):
+        from apps.notifications import staff_alerts
+        staff_alerts.safe(staff_alerts.staff_login_failures, n, window_minutes)
+    return n
+

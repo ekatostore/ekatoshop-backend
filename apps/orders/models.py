@@ -57,6 +57,18 @@ class Order(TimeStampedUUIDModel):
     # bank transfer: the transfer account's expiry). Pay-again needs it valid.
     price_held_until = models.DateTimeField(null=True, blank=True)
     delivered_at = models.DateTimeField(null=True, blank=True)   # starts the damage-report window
+    # Proof of delivery (HANDOVER_CODE_REQUIRED): when the shipment arrives the order is
+    # ready for handover with a 6-digit code only the buyer has; staff enter it to deliver.
+    handover_code = models.CharField(max_length=6, blank=True)
+    ready_for_handover_at = models.DateTimeField(null=True, blank=True)
+    handed_over_at = models.DateTimeField(null=True, blank=True)
+    handed_over_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True,
+                                       blank=True, related_name="+")
+    handover_attempts = models.PositiveSmallIntegerField(default=0)
+    # "Undo cancel": a buyer's cancellation waits CANCEL_UNDO_MINUTES before it happens.
+    cancel_requested_at = models.DateTimeField(null=True, blank=True, db_index=True)
+    cancel_request_reason = models.CharField(max_length=1000, blank=True)
+    cancel_request_to_wallet = models.BooleanField(default=False)
     # A pricier delivery address waiting for its fee difference to be paid.
     pending_ship_to = models.JSONField(default=dict, blank=True)
     pending_delivery_fee = models.DecimalField(max_digits=10, decimal_places=2, null=True,

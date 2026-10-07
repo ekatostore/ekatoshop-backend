@@ -186,11 +186,15 @@ def _check_cancellable(order):
 @audited("order_cancelled_by_customer", "order", actor_arg="customer",
          ref=lambda r, a: a["order"].code, target_id=lambda r, a: a["order"].id,
          meta=lambda r, a: {"refund_code": r.code, "amount": r.amount, "reason": a.get("reason")})
-def cancel_order(order, customer, reason=""):
+def cancel_order(order, customer, reason="", to_wallet=False):
     """Customer cancellation - free while the campaign is still short of MOQ.
-    Ownership is enforced by the view (someone else's order is a 404)."""
+    Ownership is enforced by the view (someone else's order is a 404). to_wallet: the
+    buyer chose instant wallet credit (only if Refunds > destination allows it)."""
     _check_cancellable(order)
-    refund = queue_refund(order, actor=None, reason=reason)
+    from apps.platform.services import get_setting
+    to_wallet = bool(to_wallet) and get_setting("refund", "destination", "original_only") == "original_or_wallet"
+    refund = queue_refund(order, actor=None, reason=reason, to_wallet=to_wallet)
+    after_queue(refund)
     if reason and not _cancel_reason_code(reason):
         from apps.orders.models import OrderEvent
         OrderEvent.objects.create(order=order, type="cancelled_by_customer",
@@ -212,6 +216,7 @@ def staff_cancel_order(order, actor, *, reason="", refund_to="original", notify_
     _check_cancellable(order)
     to_wallet = refund_to == "wallet"
     refund = queue_refund(order, actor=actor, reason=reason, notify=False, to_wallet=to_wallet)
+    after_queue(refund)
     OrderEvent.objects.create(
         order=order, type="cancelled_by_staff", actor=actor,
         description=(f"Cancelled by staff; refund {refund.code} "
@@ -253,56 +258,33 @@ def refund_failed_campaign(campaign, actor=None):
 # --------------------------------------------------------------------------
 # Paying refunds out (Paystack Transfers)
 # --------------------------------------------------------------------------
-@transaction.atomic
 def process_refund(refund_id, actor):
-    """queued -> processing: create a Paystack transfer to the buyer's MoMo."""
-    from . import paystack_transfers
-    refund = Refund.objects.select_for_update(of=("self",)).select_related("order__customer").get(id=refund_id)
-    if refund.status not in {enums.RefundStatus.QUEUED, enums.RefundStatus.FAILED}:
-        raise ValidationError({"refund": f"Cannot process a refund in '{refund.status}'."})
-    if refund.pending_number:
-        raise ValidationError({"refund": "A new payout number is waiting for Owner approval."})
-    from apps.platform.services import get_setting
-    if refund.attempts >= int(get_setting("refund", "payout_retry_attempts",
-                                          settings.REFUND_MAX_ATTEMPTS)):
-        raise ValidationError({"refund": "Maximum retry attempts reached; resolve manually."})
+    """queued/failed -> processing: send the money back where it came from (refund_plan);
+    nothing is ever sent to a profile or login number.
 
-    reversed_ = _reverse_to_source(refund, actor)
-    if reversed_ is not None:
-        return reversed_
-    customer = refund.order.customer
-    recipient = customer.paystack_recipient_code
-    if not recipient:
-        from apps.common.text import momo_provider
-        number = customer.momo_payout_number or customer.phone
-        _key, _label, bank_code = momo_provider(number)
-        recipient = paystack_transfers.create_transfer_recipient(
-            name=customer.full_name or customer.phone,
-            account_number=number, bank_code=bank_code or "MTN")
-        customer.paystack_recipient_code = recipient
-        customer.save(update_fields=["paystack_recipient_code", "updated_at"])
-
-    transfer = Transfer.objects.create(
-        purpose=enums.TransferPurpose.REFUND, recipient_code=recipient,
-        destination=enums.TransferDestination.MOMO, amount=refund.amount,
-        idempotency_key=uuid.uuid4().hex, reference=f"rf_{refund.code}_{secrets.token_hex(4)}",
-        initiated_by=actor)
-    data = paystack_transfers.initiate_transfer(
-        recipient_code=recipient, amount_pesewas=int(to_money(refund.amount) * 100),
-        reason=f"ekatostore refund {refund.code}", reference=transfer.reference)
-    transfer.paystack_transfer_code = data.get("transfer_code", "")
-    transfer.save(update_fields=["paystack_transfer_code", "updated_at"])
-
-    refund.transfer = transfer
-    refund.status = enums.RefundStatus.PROCESSING
-    refund.attempts += 1
-    refund.last_attempt_at = timezone.now()
-    refund.approved_by = actor
-    refund.save(update_fields=["transfer", "status", "attempts", "last_attempt_at",
-                               "approved_by", "updated_at"])
-    from apps.platform.services import record_audit
-    record_audit("refund_process", actor=actor, target_type="refund",
-                 target_ref=refund.code, metadata={"amount": str(refund.amount)})
+    Safe with several parts: every part is recorded as a pending transfer and COMMITTED
+    before any Paystack call, then sent one by one. A failed call fails only its part, so
+    a retry never pays a part twice (and Paystack's unique references dedupe repeats).
+    A refund held for review is only sent by a staff member (that is the approval)."""
+    with transaction.atomic():
+        refund = (Refund.objects.select_for_update(of=("self",))
+                  .select_related("order__customer").get(id=refund_id))
+        if refund.status not in {enums.RefundStatus.QUEUED, enums.RefundStatus.FAILED}:
+            raise ValidationError({"refund": f"Cannot process a refund in '{refund.status}'."})
+        if refund.pending_number:
+            raise ValidationError({"refund": "A new payout number is waiting for Owner approval."})
+        from apps.platform.services import get_setting
+        if refund.attempts >= int(get_setting("refund", "payout_retry_attempts",
+                                              settings.REFUND_MAX_ATTEMPTS)):
+            raise ValidationError({"refund": "Maximum retry attempts reached; resolve manually."})
+        if refund.held_for_review:
+            if actor is None:
+                raise ValidationError({"refund": "Held for review - a staff member must approve it."})
+            _approve_review(refund, actor)
+        parts = _record_parts(refund, actor)
+    for t in parts:                                   # outside the transaction: one call per part
+        _send_part(t)
+    refund.refresh_from_db()
     return refund
 
 
@@ -423,13 +405,12 @@ def _apply_number(refund, number, actor):
         number = normalize_phone(number)
     except DjangoValidationError as exc:
         raise ValidationError({"new_number": "Enter a valid phone number."}) from exc
-    customer = refund.order.customer
-    customer.momo_payout_number = number
-    customer.paystack_recipient_code = ""  # force a new recipient
-    customer.save(update_fields=["momo_payout_number", "paystack_recipient_code", "updated_at"])
-    refund.attempts = 0  # a fresh attempt with the corrected number
+    # The Owner-approved number applies to THIS refund only - never saved to the profile.
+    refund.payout_number = number
+    refund.attempts = 0  # a fresh attempt with the approved number
     refund.pending_number, refund.pending_number_by = "", None
-    refund.save(update_fields=["attempts", "pending_number", "pending_number_by", "updated_at"])
+    refund.save(update_fields=["payout_number", "attempts", "pending_number", "pending_number_by",
+                               "updated_at"])
 
 
 @transaction.atomic
@@ -576,7 +557,7 @@ def run_refund_batch(actor, notify_buyers=True):
     if not notify_buyers:
         Refund.objects.filter(status=enums.RefundStatus.QUEUED).update(notify_buyer=False)
     total, count = 0, 0
-    for refund in Refund.objects.filter(status=enums.RefundStatus.QUEUED):
+    for refund in Refund.objects.filter(status=enums.RefundStatus.QUEUED, held_for_review=False):
         try:
             process_refund(refund.id, actor)
             Refund.objects.filter(id=refund.id).update(batch=batch)
@@ -879,42 +860,191 @@ def source_payment(refund):
     return alloc[0][0] if alloc else None
 
 
-def _reverse_to_source(refund, actor):
-    from . import paystack_transfers
-    if refund.resolution == "manual_number":   # staff override: pay that MoMo number
-        return None
+NEEDS_DESTINATION = "needs_destination"
+ZERO = Decimal("0.00")
+
+
+def _manual_momo_payments(order_id):
+    """Staff-recorded payments that name the MoMo number that paid (cash has none)."""
+    from apps.orders.models import Payment
+    return list(Payment.objects.filter(order_id=order_id, status="succeeded", is_manual=True)
+                .exclude(payer_phone="").exclude(channel="wallet").order_by("-paid_at"))
+
+
+def refund_plan(refund, amount):
+    """Where each part of `amount` goes - always back to where it came from, in order:
+      1. Paystack payments (card / MoMo / bank) -> Refund API, back to that payment
+         (one covering payment if possible, else newest first);
+      2. staff-recorded MoMo payments -> that payment's paying number.
+    (Any part paid from the Ekatostore wallet never reaches here: queue_refund puts it
+    straight back in the wallet and the refund's amount is the cash part only.)
+    Returns ([(kind, payment|None, amount, number)], leftover). A leftover (e.g. cash)
+    is never guessed: the refund waits for an Owner-approved destination."""
+    left = to_money(amount)
+    parts = []
+    pays = [(p, _capacity(p)) for p in _paystack_payments(refund.order_id)]
+    pays = [(p, cap) for p, cap in pays if cap > 0]
+    single = [p for p, cap in pays if cap >= left]
+    if single:
+        parts.append(("original", single[0], left, ""))
+        left = ZERO
+    else:
+        for p, cap in pays:
+            if left <= 0:
+                break
+            take = to_money(min(cap, left))
+            parts.append(("original", p, take, ""))
+            left = to_money(left - take)
+    if left > 0:
+        for p in _manual_momo_payments(refund.order_id):
+            cap = _capacity(p)
+            if cap <= 0:
+                continue
+            take = to_money(min(cap, left))
+            parts.append(("momo", p, take, p.payer_phone))
+            left = to_money(left - take)
+            if left <= 0:
+                break
+    return parts, to_money(left)
+
+
+def _needs_destination(refund, left, actor):
+    """Part of the money has no original payment to go back to (e.g. cash). Send
+    nothing; Ops resolves it (an Owner approves any number). Not auto-retried."""
+    refund.status = enums.RefundStatus.FAILED
+    refund.failure_code = NEEDS_DESTINATION
+    refund.failure_reason = (f"GHS {left} has no original payment to return to (e.g. cash). "
+                             "Choose where it goes: store credit, or a number an Owner approves.")
+    refund.save(update_fields=["status", "failure_code", "failure_reason", "updated_at"])
+    from apps.platform.services import record_audit
+    record_audit("refund_needs_destination", actor=actor, target_type="refund", target_id=refund.id,
+                 target_ref=refund.code, metadata={"amount": str(left)})
+    from apps.notifications import staff_alerts
+    staff_alerts.safe(staff_alerts.payout_failed, refund)
+    return refund
+
+
+def _record_parts(refund, actor):
+    """Plan the refund and record each part as a PENDING transfer (inside the caller's
+    transaction). Returns the transfers to send; [] when there's nothing to send."""
     outstanding = refund_outstanding(refund)
     if outstanding <= 0:
-        return refund
-    alloc = allocations(refund, outstanding)
-    if alloc is None:
-        return None
-    first = None
-    for src, amt in alloc:
-        t = Transfer.objects.create(
+        return []
+    if refund.resolution == enums.RefundResolution.MANUAL_NUMBER:
+        # Owner-approved exception: that number, for this refund only. (Legacy: refunds
+        # resolved before payout_number existed had the number saved on the profile.)
+        from apps.accounts.payout import usable_payout_number
+        number = refund.payout_number or usable_payout_number(refund.order.customer)
+        parts, left = ([("momo", None, outstanding, number)], ZERO) if number else ([], outstanding)
+    else:
+        parts, left = refund_plan(refund, outstanding)
+    if left > 0:
+        _needs_destination(refund, left, actor)
+        return []
+    made = []
+    for kind, src, amt, _number in parts:
+        prefix = "rv" if kind == "original" else "rf"
+        made.append(Transfer.objects.create(
             purpose=enums.TransferPurpose.REFUND, recipient_code="",
-            destination=enums.TransferDestination.ORIGINAL, amount=amt, source_payment=src,
-            split_refund=refund, idempotency_key=uuid.uuid4().hex,
-            reference=f"rv_{refund.code}_{secrets.token_hex(4)}", initiated_by=actor)
-        data = paystack_transfers.create_refund(transaction_reference=src.paystack_reference,
-                                                amount_pesewas=int(amt * 100))
-        t.paystack_transfer_code = f"RFD_{data.get('id', '')}"
-        t.save(update_fields=["paystack_transfer_code", "updated_at"])
-        first = first or t
-    refund.transfer = first
+            destination=(enums.TransferDestination.ORIGINAL if kind == "original"
+                         else enums.TransferDestination.MOMO),
+            amount=amt, source_payment=src, split_refund=refund, idempotency_key=uuid.uuid4().hex,
+            reference=f"{prefix}_{refund.code}_{secrets.token_hex(4)}", initiated_by=actor))
+    refund.transfer = made[0]
     refund.status = enums.RefundStatus.PROCESSING
     refund.attempts += 1
     refund.last_attempt_at = timezone.now()
     refund.approved_by = actor
-    refund.save(update_fields=["transfer", "status", "attempts", "last_attempt_at",
-                               "approved_by", "updated_at"])
+    refund.failure_code, refund.failure_reason = "", ""
+    refund.save(update_fields=["transfer", "status", "attempts", "last_attempt_at", "approved_by",
+                               "failure_code", "failure_reason", "updated_at"])
     from apps.platform.services import record_audit
     record_audit("refund_process", actor=actor, target_type="refund", target_ref=refund.code,
                  target_id=refund.id,
-                 metadata={"amount": str(outstanding), "via": "paystack_refund",
-                           "parts": [{"payment": p.paystack_reference, "amount": str(a)}
-                                     for p, a in alloc]})
+                 metadata={"amount": str(outstanding),
+                           "parts": [{"to": k, "amount": str(a),
+                                      "payment": getattr(p, "paystack_reference", None)}
+                                     for k, p, a, _n in parts]})
+    return made
+
+
+def _part_number(t):
+    """Where a MoMo part goes: the paying number of a staff-recorded payment, else the
+    Owner-approved number for this refund (legacy: the profile number set back then)."""
+    if t.source_payment_id and t.source_payment.payer_phone:
+        return t.source_payment.payer_phone
+    r = t.split_refund
+    from apps.accounts.payout import usable_payout_number
+    return r.payout_number or usable_payout_number(r.order.customer)
+
+
+def _send_part(t):
+    """One Paystack call for one recorded part. On an error the part (and the refund)
+    is marked failed as temporary - the hourly retry sends what's still outstanding."""
+    from . import paystack_transfers
+    try:
+        if t.destination == enums.TransferDestination.ORIGINAL:
+            data = paystack_transfers.create_refund(transaction_reference=t.source_payment.paystack_reference,
+                                                    amount_pesewas=int(to_money(t.amount) * 100))
+            code = f"RFD_{data['id']}" if data.get("id") else None
+            Transfer.objects.filter(id=t.id).update(paystack_transfer_code=code, updated_at=timezone.now())
+        else:
+            from apps.common.text import momo_provider
+            number = _part_number(t)
+            _key, _label, bank_code = momo_provider(number)
+            customer = t.split_refund.order.customer
+            recipient = paystack_transfers.create_transfer_recipient(   # per part, never cached
+                name=customer.full_name or number, account_number=number, bank_code=bank_code or "MTN")
+            Transfer.objects.filter(id=t.id).update(recipient_code=recipient, updated_at=timezone.now())
+            data = paystack_transfers.initiate_transfer(
+                recipient_code=recipient, amount_pesewas=int(to_money(t.amount) * 100),
+                reason=f"ekatostore refund {t.split_refund.code}", reference=t.reference)
+            Transfer.objects.filter(id=t.id).update(paystack_transfer_code=data.get("transfer_code") or None,
+                                                    updated_at=timezone.now())
+    except Exception as exc:   # never the message text - it could read as a permanent failure
+        logger.exception("Refund part %s failed to send", t.reference)
+        fail_refund(t.reference, reason=f"Paystack unavailable, will try again ({type(exc).__name__})")
+
+
+# ---- fast refunds: instant when safe, else held for review -------------------
+def hold_reason(refund):
+    """Why this refund needs a person before it is sent ('' = send it now)."""
+    from apps.platform.services import get_settings
+    r = get_settings("refund")
+    limit = to_money(Decimal(str(r.get("instant_limit", 2000))))
+    if to_money(refund.amount) > limit:
+        return f"Over the instant limit (GHS {limit:,.2f})"
+    since = timezone.now() - timedelta(days=30)
+    recent = Refund.objects.filter(order__customer_id=refund.order.customer_id, created_at__gte=since).count()
+    if recent >= int(r.get("review_after_refunds", 3)):
+        return f"{recent} refunds in the last 30 days"
+    return ""
+
+
+def after_queue(refund):
+    """A refund just queued (customer or staff cancellation): send it within moments
+    if it passes the rules, else hold it for review. Sent only after the cancellation
+    commits, so a cancel that rolls back is never paid out."""
+    if refund.status != enums.RefundStatus.QUEUED:
+        return refund
+    reason = hold_reason(refund)
+    if reason:
+        refund.held_for_review, refund.review_reason = True, reason[:200]
+        refund.save(update_fields=["held_for_review", "review_reason", "updated_at"])
+        from apps.notifications import staff_alerts
+        staff_alerts.safe(staff_alerts.refund_held, refund)
+        return refund
+    from .tasks import process_refund_now
+    transaction.on_commit(lambda: process_refund_now.delay(str(refund.id)))
     return refund
+
+
+def _approve_review(refund, actor):
+    refund.held_for_review = False
+    refund.save(update_fields=["held_for_review", "updated_at"])
+    from apps.platform.services import record_audit
+    record_audit("refund_review_approved", actor=actor, target_type="refund", target_id=refund.id,
+                 target_ref=refund.code, metadata={"amount": str(refund.amount), "reason": refund.review_reason})
 
 
 def _refund_for(transfer):
@@ -969,6 +1099,152 @@ def refund_destination(refund):
                     "masked": f"•• {src.card_last4}"}
         return {"method": "original", "provider": src.provider or "Mobile money",
                 "masked": mask_phone(src.payer_phone) if src.payer_phone else None}
-    c = refund.order.customer
-    number = refund.pending_number or c.momo_payout_number or c.phone
-    return {"method": "momo", "provider": momo_provider(number)[1], "masked": mask_phone(number)}
+    number = refund.payout_number or refund.pending_number
+    if number:
+        return {"method": "momo", "provider": momo_provider(number)[1], "masked": mask_phone(number)}
+    # No original payment to return it to (e.g. cash) and no approved number yet.
+    return {"method": "pending", "provider": "To be confirmed by Ekatostore", "masked": None}
+
+
+def check_paystack_balance():
+    """Alert (once a day) when the GHS balance is below Refunds > low balance alert."""
+    from django.core.cache import cache
+
+    from apps.platform.services import get_setting
+
+    from . import paystack_transfers
+    floor = to_money(Decimal(str(get_setting("refund", "low_balance_alert", 5000))))
+    try:
+        balance = paystack_transfers.ghs_balance()
+    except Exception:
+        logger.exception("Paystack balance check failed")
+        return None
+    if balance is not None and balance < floor and cache.add("paystack_low_balance_alerted", 1, 86400):
+        from apps.notifications import staff_alerts
+        staff_alerts.safe(staff_alerts.paystack_low_balance, balance, floor)
+    return balance
+
+
+def check_unmatched_manual_payments(min_age_days=2, max_age_days=14):
+    """Daily: staff-recorded payments (not wallet) 2-14 days old that no reconciliation
+    line has matched to a real deposit - alert Finance (catches fake 'paid' orders)."""
+    from django.db.models import Q, Sum
+
+    from apps.orders.models import Payment
+
+    from .models import ReconciliationLine
+    now = timezone.now()
+    pays = (Payment.objects.filter(is_manual=True, status="succeeded",
+                                   created_at__lte=now - timedelta(days=min_age_days),
+                                   created_at__gte=now - timedelta(days=max_age_days))
+            .exclude(channel="wallet"))
+    matched = set(ReconciliationLine.objects.exclude(matched_ref="").values_list("matched_ref", flat=True))
+    unmatched = [p for p in pays if p.paystack_reference not in matched
+                 and (not p.provider_reference or p.provider_reference not in matched)]
+    if unmatched:
+        from apps.notifications import staff_alerts
+        total = to_money(sum((p.amount for p in unmatched), Decimal("0")))
+        staff_alerts.safe(staff_alerts.manual_unmatched, len(unmatched), total)
+    return [p.id for p in unmatched]
+
+
+def check_refund_spike(hours=2):
+    """Hourly: many customer/staff cancellations in a short window -> alert (at most every
+    6 hours). Failed-campaign refunds come in bulk by design and aren't counted."""
+    from django.core.cache import cache
+
+    from apps.platform.services import get_setting
+    limit = int(get_setting("refund", "spike_alert", 10))
+    n = (Refund.objects.filter(created_at__gte=timezone.now() - timedelta(hours=hours))
+         .exclude(order__campaign__status="failed").count())
+    if n >= limit and cache.add("refund_spike_alerted", 1, 6 * 3600):
+        from apps.notifications import staff_alerts
+        staff_alerts.safe(staff_alerts.refund_spike, n, hours)
+    return n
+
+
+def record_dispute(event, data):
+    """charge.dispute.create / .remind / .resolve -> PaystackDispute (+ a Finance alert)."""
+    from django.utils.dateparse import parse_datetime
+
+    from apps.orders.models import Payment
+
+    from .models import PaystackDispute
+    did = str(data.get("id") or "")
+    if not did:
+        return None
+    tx = data.get("transaction") or {}
+    pay = Payment.objects.filter(paystack_reference=tx.get("reference") or "").select_related("order").first()
+    d, _ = PaystackDispute.objects.get_or_create(paystack_id=did, defaults={"payment": pay,
+                                                                           "order": pay.order if pay else None})
+    d.amount = to_money(Decimal(str(data.get("refund_amount") or tx.get("amount") or 0)) / 100)
+    d.status = str(data.get("status") or "")[:40]
+    d.category = str(data.get("category") or "")[:40]
+    d.resolution = str(data.get("resolution") or "")[:60]
+    d.respond_by = parse_datetime(str(data.get("dueAt") or data.get("due_at") or "")) or d.respond_by
+    if event.endswith("resolve"):
+        d.resolved_at = timezone.now()
+    d.raw = data
+    d.save()
+    if not event.endswith("resolve"):
+        from apps.notifications import staff_alerts
+        staff_alerts.safe(staff_alerts.dispute_opened, d)
+    return d
+
+
+def daily_report(day):
+    """One day's money: in, out, settled - and what needs a person."""
+    from datetime import datetime, time
+
+    from django.db.models import Count, Sum
+
+    from apps.orders.models import Order, Payment
+
+    from .models import MoneyApproval, PaystackDispute, Settlement
+    tz = timezone.get_current_timezone()
+    start = timezone.make_aware(datetime.combine(day, time.min), tz)
+    end = start + timedelta(days=1)
+
+    def agg(qs, field="amount"):
+        r = qs.aggregate(n=Count("id"), s=Sum(field))
+        return {"count": r["n"] or 0, "amount": f"{to_money(r['s'] or 0):.2f}"}
+    paid = Payment.objects.filter(status="succeeded", paid_at__gte=start, paid_at__lt=end)
+    transfers = Transfer.objects.filter(purpose=enums.TransferPurpose.REFUND, status=enums.TransferStatus.SUCCESS,
+                                        completed_at__gte=start, completed_at__lt=end)
+    wallet_refunds = Refund.objects.filter(status=enums.RefundStatus.COMPLETED, completed_at__gte=start,
+                                           completed_at__lt=end, resolution=enums.RefundResolution.STORE_CREDIT)
+    settled = Settlement.objects.filter(settled_at__gte=start, settled_at__lt=end)
+    sr = settled.aggregate(s=Sum("amount"), f=Sum("fees_deducted"), n=Count("id"))
+    return {
+        "date": day.isoformat(),
+        "money_in": {
+            "paystack": agg(paid.filter(is_manual=False).exclude(paystack_reference__startswith="wallet_")),
+            "manual": agg(paid.filter(is_manual=True).exclude(channel="wallet")),
+            "wallet_used": agg(Order.objects.filter(created_at__gte=start, created_at__lt=end, wallet_applied__gt=0),
+                               "wallet_applied"),
+        },
+        "money_out": {"refunds_to_source": agg(transfers), "refunds_to_wallet": agg(wallet_refunds)},
+        "settled_to_bank": {"count": sr["n"] or 0, "amount": f"{to_money(sr['s'] or 0):.2f}",
+                            "fees": f"{to_money(sr['f'] or 0):.2f}"},
+        "needs_attention": {
+            "refunds_failed": Refund.objects.filter(status=enums.RefundStatus.FAILED).count(),
+            "refunds_held_for_review": Refund.objects.filter(status=enums.RefundStatus.QUEUED, held_for_review=True).count(),
+            "approvals_pending": MoneyApproval.objects.filter(status="pending").count(),
+            "manual_unmatched": len(_unmatched_manual_ids()),
+            "disputes_open": PaystackDispute.objects.filter(resolved_at__isnull=True).count(),
+        },
+    }
+
+
+def _unmatched_manual_ids(min_age_days=2, max_age_days=14):
+    from apps.orders.models import Payment
+
+    from .models import ReconciliationLine
+    now = timezone.now()
+    pays = (Payment.objects.filter(is_manual=True, status="succeeded",
+                                   created_at__lte=now - timedelta(days=min_age_days),
+                                   created_at__gte=now - timedelta(days=max_age_days)).exclude(channel="wallet"))
+    matched = set(ReconciliationLine.objects.exclude(matched_ref="").values_list("matched_ref", flat=True))
+    return [p.id for p in pays if p.paystack_reference not in matched
+            and (not p.provider_reference or p.provider_reference not in matched)]
+

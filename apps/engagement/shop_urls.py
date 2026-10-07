@@ -1,6 +1,8 @@
 from django.urls import path
 from rest_framework.routers import DefaultRouter
 
+from apps.accounts import views_payout as payout_views
+
 from . import views
 
 app_name = "shop_engagement"
@@ -15,6 +17,16 @@ router.register("addresses", views.ShopAddressViewSet, basename="address")
 urlpatterns = [
     path("wallet/", views.WalletView.as_view(), name="wallet"),
     path("referrals/", views.ReferralView.as_view(), name="referrals"),
+    path("payout-number/", payout_views.PayoutNumberView.as_view(), name="payout-number"),
+    path("payout-number/start/", payout_views.PayoutNumberStartView.as_view(), name="payout-number-start"),
+    path("payout-number/confirm/", payout_views.PayoutNumberConfirmView.as_view(), name="payout-number-confirm"),
+    path("security/lock/", payout_views.LockAccountView.as_view(), name="lock-account"),
+    path("security/step-up/start/", payout_views.StepUpStartView.as_view(), name="step-up-start"),
+    path("security/step-up/confirm/", payout_views.StepUpConfirmView.as_view(), name="step-up-confirm"),
+    path("account/export/", payout_views.ExportDataView.as_view(), name="account-export"),
+    path("account/activity/", payout_views.AccountActivityView.as_view(), name="account-activity"),
+    path("account/delete/start/", payout_views.DeleteAccountStartView.as_view(), name="account-delete-start"),
+    path("account/delete/confirm/", payout_views.DeleteAccountConfirmView.as_view(), name="account-delete-confirm"),
     path("events/", views.FunnelEventsView.as_view(), name="funnel-events"),
     path("refund-policy/", views.RefundPolicyView.as_view(), name="refund-policy"),
     path("stats/", views.ShopStatsView.as_view(), name="shop-stats"),

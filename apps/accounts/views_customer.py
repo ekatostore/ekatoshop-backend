@@ -48,6 +48,11 @@ def _signed_in(customer, request, remember=True, **extra):
     customer.last_login = timezone.now()
     customer.save(update_fields=["last_login", "updated_at"])
     raw, expires_at = create_customer_session(customer, request, remember=remember)
+    from .models import CustomerSession
+    from .payout import alert_new_device
+    sess = CustomerSession.objects.filter(customer=customer).order_by("-created_at").first()
+    if sess:
+        alert_new_device(customer, sess)          # "Not you? Lock your account" on a new device
     return Response({"token": raw, "expires_at": expires_at, **extra})
 
 

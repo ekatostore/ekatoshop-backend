@@ -11,4 +11,6 @@ router.register("refunds", views.CustomerRefundViewSet, basename="shop-refund")
 urlpatterns = [
     path("orders/<uuid:order_id>/cancel/", views.CustomerCancelOrderView.as_view(),
          name="order-cancel"),
+    path("orders/<uuid:order_id>/cancel/undo/", views.CustomerUndoCancelView.as_view(),
+         name="order-cancel-undo"),
 ] + router.urls
