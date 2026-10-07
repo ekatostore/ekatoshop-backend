@@ -103,3 +103,39 @@ def test_signed_delivery_reports_update_the_notification(api):
     r = api.post("/api/v1/notifications/webhooks/twilio/", params, HTTP_X_TWILIO_SIGNATURE=_sign(url, params))
     assert r.status_code == 200
     assert twilio.valid_signature(url, params, _sign(url, params), "tok")
+
+
+@pytest.mark.django_db
+def test_shop_config_lists_the_code_countries_for_the_phone_picker(api):
+    from django.core.cache import cache
+
+    from apps.platform.models import Setting
+    cache.clear()
+    assert api.get("/api/v1/shop/config/").json()["sms_countries"] == ["GH"]
+    Setting.objects.update_or_create(group="notifications", defaults={"payload": {"otp_allowed_countries": "gh, cn ,GB"}})
+    cache.clear()
+    assert api.get("/api/v1/shop/config/").json()["sms_countries"] == ["GH", "CN", "GB"]
+
+
+@pytest.mark.django_db
+def test_saving_settings_refreshes_the_shop_config_at_once(api, owner):
+    from django.core.cache import cache
+    cache.clear()
+    assert api.get("/api/v1/shop/config/").json()["sms_countries"] == ["GH"]      # now cached
+    api.force_authenticate(user=owner)
+    r = api.put("/api/v1/platform/settings/notifications/", {"payload": {"otp_allowed_countries": "GH,CN"}}, format="json")
+    assert r.status_code == 200
+    api.force_authenticate(user=None)
+    assert api.get("/api/v1/shop/config/").json()["sms_countries"] == ["GH", "CN"]
+
+
+def test_local_ghana_numbers_go_to_sailup_in_international_format(monkeypatch, settings):
+    """Some numbers are stored the local way ("054..."); they're Ghana, not "abroad"."""
+    assert sms.provider_for("0548452849") == "sailup"
+    assert sms.provider_for("054 845 2849") == "sailup"
+    assert sms.normalize("054 845 2849") == "+233548452849"
+    assert sms.provider_for("+447400123456") == "twilio"
+    seen = {}
+    settings.SAILUP_API_KEY = "k"
+    monkeypatch.setattr("apps.common.sailup.send_sms", lambda to, body: seen.update(to=to) or {"id": "m1", "status": "sent"})
+    assert sms.send("0548452849", "code 1")["provider"] == "sailup" and seen["to"] == "+233548452849"

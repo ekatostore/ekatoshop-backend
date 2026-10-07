@@ -15,15 +15,30 @@ class SmsError(Exception):
         self.pending_balance, self.status = pending_balance, status
 
 
-def region_of(phone) -> str | None:
+def _parse(phone):
+    """Read a number with Ghana as the default: "054 845 2849" is Ghana, "+44..." stays UK.
+    (Some numbers are stored the local way - e.g. older staff 2-step numbers.)"""
     try:
-        return phonenumbers.region_code_for_number(phonenumbers.parse(str(phone), None))
+        return phonenumbers.parse(str(phone or "").strip(), "GH")
     except Exception:  # noqa: BLE001
         return None
 
 
+def normalize(phone) -> str:
+    """E.164 ("+233548452849") when it's a valid number; otherwise as given."""
+    p = _parse(phone)
+    if p is not None and phonenumbers.is_valid_number(p):
+        return phonenumbers.format_number(p, phonenumbers.PhoneNumberFormat.E164)
+    return str(phone or "").strip()
+
+
+def region_of(phone) -> str | None:
+    p = _parse(phone)
+    return phonenumbers.region_code_for_number(p) if p is not None else None
+
+
 def provider_for(phone) -> str:
-    return "sailup" if region_of(phone) == "GH" or str(phone).startswith("+233") else "twilio"
+    return "sailup" if region_of(phone) == "GH" or normalize(phone).startswith("+233") else "twilio"
 
 
 def configured_for(phone) -> bool:
@@ -39,6 +54,7 @@ def any_configured() -> bool:
 def send(to, body) -> dict:
     """{"provider", "id", "status"}; raises SmsError."""
     from . import sailup, twilio
+    to = normalize(to)                     # both providers get "+233..." / "+44..."
     provider = provider_for(to)
     if provider == "sailup":
         if not sailup.configured():
