@@ -98,6 +98,10 @@ class SettingsGroupView(APIView):
             group, getattr(Setting.objects.filter(group=group).first(), "payload", {}) or {})
         current.update(validate_payload(group, ser.validated_data["payload"]))  # partial merge
         services.set_settings(group, current, actor=request.user)
+        # The storefront's cached config reads several groups (company, refund, notifications):
+        # drop it so a saved change shows on the next page load, not 10 minutes later.
+        from django.core.cache import cache
+        cache.delete("shop_config_v1")
         return Response({"group": group, "payload": services.get_settings(group)})
 
 

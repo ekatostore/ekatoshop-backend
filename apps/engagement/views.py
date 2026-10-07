@@ -866,6 +866,11 @@ def _shop_stats():
             "saved_by_buyers_ghs": f"{saved:.2f}", "as_of": now.isoformat()}
 
 
+def _sms_countries():
+    from apps.accounts.customer_security import _otp_settings
+    return _otp_settings()["countries"] or ["GH"]
+
+
 class ShopConfigView(APIView):
     """GET shop/config/ - public settings the storefront needs (cached 10 min)."""
     authentication_classes = []
@@ -898,6 +903,9 @@ class ShopConfigView(APIView):
                                 "address": company.get("address") or None},
                     "terms_version": company.get("terms_version"),
                     "terms_url": company.get("terms_url") or None,
+                    # Countries whose numbers can receive sign-in codes (Ops -> Notifications):
+                    # the phone field's country picker shows exactly these.
+                    "sms_countries": _sms_countries(),
                     "otp_ttl_seconds": cs.EXPIRES_IN, "password_policy": cs.POLICY,
                     "features": {"google": bool(getattr(dj, "GOOGLE_OAUTH_CLIENT_IDS", [])),
                                  "email_code": True, "voice_code": False,
