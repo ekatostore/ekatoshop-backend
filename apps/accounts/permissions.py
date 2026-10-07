@@ -112,7 +112,9 @@ class IsCustomer(BasePermission):
 # Reachable before two-step verification is set up: profile, sign-out, sessions and the
 # 2FA / authenticator / backup-code setup screens - so nobody is locked out.
 TWO_FACTOR_OPEN_PATHS = tuple(f"/api/v1/auth/staff/{p}" for p in (
-    "me", "logout", "sessions", "2fa", "totp", "authenticator", "backup", "profile", "password"))
+    "me", "logout", "sessions", "2fa", "totp", "authenticator", "backup", "profile", "password")) + (
+    "/api/v1/ops/me/",   # the person's own notification settings and sign-in history (Account page)
+)
 
 
 class IsStaff(BasePermission):

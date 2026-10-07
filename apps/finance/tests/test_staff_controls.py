@@ -28,6 +28,8 @@ def test_staff_must_set_up_two_step_verification(api, owner):
     assert r.status_code == 403 and "two_factor_required" in r.content.decode()
     me = api.get("/api/v1/auth/staff/me/")
     assert me.status_code == 200 and me.json()["two_factor_required"] is True     # setup stays reachable
+    # their own account settings stay reachable (the Ops Account page loads them)
+    assert api.get("/api/v1/ops/me/notifications/").status_code != 403
     owner.two_factor_enabled = True
     owner.save(update_fields=["two_factor_enabled"])
     assert api.get(f"{FIN}refunds/").status_code == 200
