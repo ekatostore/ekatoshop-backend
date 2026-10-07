@@ -13,6 +13,13 @@ def camp(size="medium", product_size=""):
                            category=SimpleNamespace(delivery_size=size))
 
 
+def pickup_on():
+    from apps.platform.models import Setting
+    row, _ = Setting.objects.get_or_create(group="money", defaults={"payload": {}})
+    row.payload = {**(row.payload or {}), "warehouse_pickup_enabled": True}
+    row.save()
+
+
 def addr(**kw):
     base = {"area": "", "city": "", "line1": "", "region": "", "delivery_fee": None}
     return SimpleNamespace(**{**base, **kw})
@@ -50,6 +57,7 @@ def test_extra_units():
 
 @pytest.mark.django_db
 def test_extra_large_is_pickup_only_and_pickup_is_free():
+    pickup_on()
     q = quote_delivery(campaign=camp("xl"), address=addr(area="Osu", region="Greater Accra"))
     assert q["available"] is False and "pickup" in q["reason"]
     p = quote_delivery(campaign=camp("xl"), ship_to={"pickup": True})
@@ -73,6 +81,7 @@ def test_free_delivery_only_for_small_and_medium():
 @pytest.mark.django_db
 def test_checkout_refuses_delivery_of_extra_large_but_allows_pickup(campaign_factory, customer_factory):
     from apps.orders import services as osvc
+    pickup_on()
     c = campaign_factory("DL01", moq=10)
     c.category.delivery_size = "xl"
     c.category.save(update_fields=["delivery_size"])
@@ -81,3 +90,12 @@ def test_checkout_refuses_delivery_of_extra_large_but_allows_pickup(campaign_fac
         osvc.checkout(customer=cust, campaign_id=c.id, quantity=1, ship_to={"region": "Greater Accra", "area": "Osu"})
     order, _pay = osvc.checkout(customer=cust, campaign_id=c.id, quantity=1, ship_to={"pickup": True})
     assert order.delivery_fee == Decimal("0.00") and order.ship_to_snapshot["pickup"] is True
+
+
+@pytest.mark.django_db
+def test_pickup_follows_the_one_switch_in_ops():
+    off = quote_delivery(campaign=camp("medium"), ship_to={"pickup": True})
+    assert off["available"] is False                       # warehouse_pickup_enabled defaults to off
+    pickup_on()
+    assert quote_delivery(campaign=camp("medium"), ship_to={"pickup": True})["available"] is True
+

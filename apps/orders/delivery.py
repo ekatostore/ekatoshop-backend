@@ -6,7 +6,9 @@ Delivery fee = item size x delivery zone (+ extra units), or free warehouse pick
           addresses in Greater Accra count as "outskirts"; anything else is the last zone
   rate    money.delivery_rates[zone][size]; null = not delivered (warehouse pickup only)
   extra   each extra unit: money.delivery_extra_unit[size] (a GHS amount, or "full")
-  pickup  money.pickup - free; offered for every size (xl is pickup only)
+  pickup  free; ON/OFF is money.warehouse_pickup_enabled (the one switch in Ops);
+          money.pickup holds only the wording/region. xl is pickup only, so while pickup
+          is off, extra-large items can't be ordered.
 
 A delivery fee staff set on a saved address still wins. Free delivery over
 money.free_delivery_over applies to small and medium items only.
@@ -48,15 +50,16 @@ DEFAULT_RATES = {
     "rest":              {"small": 100, "medium": 180, "large": 700, "xl": None},
 }
 DEFAULT_EXTRA_UNIT = {"small": 10, "medium": 30, "large": "full", "xl": "full"}
-DEFAULT_PICKUP = {"enabled": True, "region": "Greater Accra",
-                  "location": "Ekatostore warehouse, Accra - we'll text you the address and opening hours."}
+DEFAULT_PICKUP = {"region": "Greater Accra",
+                  "location": "Ekatostore warehouse, Spintex, Accra - we'll text you the exact address and opening hours."}
 
 
 def _cfg():
     from apps.platform.services import get_settings
     m = get_settings("money")
     return (m.get("delivery_zones") or DEFAULT_ZONES, m.get("delivery_rates") or DEFAULT_RATES,
-            m.get("delivery_extra_unit") or DEFAULT_EXTRA_UNIT, {**DEFAULT_PICKUP, **(m.get("pickup") or {})},
+            m.get("delivery_extra_unit") or DEFAULT_EXTRA_UNIT,
+            {**DEFAULT_PICKUP, **(m.get("pickup") or {}), "enabled": bool(m.get("warehouse_pickup_enabled"))},
             m.get("free_delivery_over", "never"))
 
 
@@ -110,7 +113,9 @@ def quote_delivery(*, campaign, quantity=1, subtotal=Decimal("0"), address=None,
     rate = (rates.get(zone["key"]) or {}).get(size)
     if rate is None:
         return {**out, "available": False, "fee": "0.00",
-                "reason": f"{SIZE_LABEL.get(size, 'This item')}s are collected from our warehouse - choose pickup."}
+                "reason": (f"{SIZE_LABEL.get(size, 'This item')}s are collected from our warehouse - choose pickup."
+                           if pickup.get("enabled") else
+                           f"{SIZE_LABEL.get(size, 'This item')}s can't be delivered here yet. Contact us to arrange it.")}
     if size in ("small", "medium") and free_over not in (None, "", "never") \
             and Decimal(str(subtotal)) >= Decimal(str(free_over)):
         return {**out, "available": True, "fee": "0.00", "reason": "Free delivery on this order."}
