@@ -809,11 +809,15 @@ class RefundPolicyView(APIView):
         lang = (request.user.language if isinstance(request.user, Customer)
                 else request.query_params.get("language", "en"))
         tr = (refund.get("policy_text_i18n") or {}).get(lang) or {}
+        # "Last updated" on the page: when the refund settings were last saved.
+        from apps.platform.models import Setting
+        saved = Setting.objects.filter(group="refund").values_list("updated_at", flat=True).first()
+        updated_at = saved.isoformat() if saved else None
         if lang != "en" and tr.get("status") == "published" and tr.get("text"):
             return Response({"language": lang, "text": tr["text"], "is_translation": True,
-                             "legal_text": refund.get("policy_text", "")})
+                             "legal_text": refund.get("policy_text", ""), "updated_at": updated_at})
         return Response({"language": "en", "text": refund.get("policy_text", ""),
-                         "is_translation": False})
+                         "is_translation": False, "updated_at": updated_at})
 
 
 
