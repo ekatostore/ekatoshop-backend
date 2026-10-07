@@ -311,6 +311,15 @@ SAILUP_API_KEY = env("SAILUP_API_KEY", default="")
 SAILUP_SENDER_ID = env("SAILUP_SENDER_ID", default="Ekatostore")
 SAILUP_WEBHOOK_SECRET = env("SAILUP_WEBHOOK_SECRET", default="")
 SAILUP_API_BASE = env("SAILUP_API_BASE", default="https://api.sailup.io/v1")
+
+# Twilio: SMS to numbers OUTSIDE Ghana (apps/common/sms.py routes +233 to Sailup).
+# Which countries may receive codes: Ops -> Settings -> Notifications (otp_allowed_countries).
+TWILIO_ACCOUNT_SID = env("TWILIO_ACCOUNT_SID", default="")
+TWILIO_AUTH_TOKEN = env("TWILIO_AUTH_TOKEN", default="")
+TWILIO_MESSAGING_SERVICE_SID = env("TWILIO_MESSAGING_SERVICE_SID", default="")
+TWILIO_FROM_NUMBER = env("TWILIO_FROM_NUMBER", default="")
+TWILIO_STATUS_CALLBACK_URL = env("TWILIO_STATUS_CALLBACK_URL",
+                                 default="https://api.ekatostore.com/api/v1/notifications/webhooks/twilio/")
 FRONTEND_STAFF_URL = env("FRONTEND_STAFF_URL", default="http://localhost:3000")
 
 # --- Paystack (Phase 5) --------------------------------------------------

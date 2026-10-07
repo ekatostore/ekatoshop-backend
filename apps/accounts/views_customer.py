@@ -185,7 +185,7 @@ class CustomerStartView(_Public):
         if not customer or customer.is_suspended:
             if cs.region_of(phone) not in cs._otp_settings()["countries"]:
                 return api_error("unsupported_country",
-                                 "We can only send codes to Ghana numbers.", 400)
+                                 "We can't send codes to numbers in this country yet.", 400)
             return Response({"action": "signup", "resend_available_in": 0,
                              "masked_phone": None, "expires_in": cs.EXPIRES_IN})
         purpose = (VerificationPurpose.LOGIN if customer.phone_verified

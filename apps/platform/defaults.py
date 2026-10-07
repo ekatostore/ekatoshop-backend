@@ -104,7 +104,7 @@ _KEYS = [
      {"unit": "GHS", "min": 0, "step": 0.01, "help": "Blank = the SMS channel's configured cost."}),
 
     ("notifications", "otp_allowed_countries", S, "GH", "Code SMS countries",
-     {"max_length": 60, "help": "ISO codes, comma-separated. Codes to other countries are refused."}),
+     {"max_length": 60, "help": "ISO codes, comma-separated. GH uses Sailup; other countries use Twilio. Others are refused."}),
     ("notifications", "otp_per_number_hour", I, 5, "Codes per number per hour", {"min": 1}),
     ("notifications", "otp_per_number_day", I, 10, "Codes per number per day", {"min": 1}),
     ("notifications", "otp_per_ip_hour", I, 20, "Codes per IP per hour", {"min": 1}),

@@ -20,17 +20,19 @@ class SmsUnavailable(APIException):
 
 def send_sms(to, message):
     """
-    Send one SMS through Sailup (apps/common/sailup.py) when SAILUP_API_KEY is set;
-    otherwise log it (development). Returns Sailup's message id ("" when only
-    logged). Raises SmsUnavailable if Sailup refuses or can't be reached.
+    Send one SMS (sign-in / security codes) - Ghana through Sailup, other countries through
+    Twilio (apps/common/sms.py). With no provider for that number, it's only logged
+    (development). Returns the provider's message id. Raises SmsUnavailable on failure.
     """
-    from apps.common import sailup
-    if not sailup.configured():
+    from apps.common import sms
+    if not sms.configured_for(to):
+        if sms.any_configured() and sms.provider_for(to) == "twilio":
+            raise SmsUnavailable("We can't text numbers outside Ghana yet.")
         logger.info("SMS -> %s: %s", to, message)
         return ""
     try:
-        res = sailup.send_sms(to=to, body=message)
-    except sailup.SailupError as exc:
+        res = sms.send(to, message)
+    except sms.SmsError as exc:
         report_sms_problem(exc)
         raise SmsUnavailable() from exc
     if res.get("status") == "pending_balance":
@@ -41,19 +43,27 @@ def send_sms(to, message):
 
 
 def report_sms_problem(exc, *, pending_balance=False):
-    """Tell settings admins when the SMS account itself has a problem."""
+    """Tell settings admins when an SMS account itself has a problem (not one bad number).
+    Sailup keeps its original alert keys (balance / http_<status>) so dedupe carries on."""
     from apps.notifications import staff_alerts
+    provider = getattr(exc, "provider", None) or "sailup"
     if pending_balance:
         staff_alerts.safe(staff_alerts.sms_provider_problem, "balance",
                           title="SMS balance is empty",
                           body="Sailup is holding text messages until the balance is topped up. "
                                "Sign-in codes can't be delivered until then.")
     elif exc is not None and getattr(exc, "account_problem", False):
-        staff_alerts.safe(staff_alerts.sms_provider_problem, f"http_{exc.status}",
-                          title="SMS provider is refusing messages",
-                          body=f"Sailup answered {exc.status}. Check the API key, sender ID and balance "
-                               "in the Sailup dashboard.")
-
+        status = getattr(exc, "status", "")
+        if provider == "twilio":
+            staff_alerts.safe(staff_alerts.sms_provider_problem, f"twilio_http_{status}",
+                              title="Twilio is refusing text messages (numbers outside Ghana)",
+                              body=f"{exc}. Check the Account SID / Auth Token, the Messaging Service sender "
+                                   "and Geo permissions (the country must be enabled) in the Twilio console.")
+        else:
+            staff_alerts.safe(staff_alerts.sms_provider_problem, f"http_{status}",
+                              title="SMS provider is refusing messages",
+                              body=f"Sailup answered {status}. Check the API key, sender ID and balance "
+                                   "in the Sailup dashboard.")
 
 def send_email(to, subject, message, audience="customer"):
     """Plain message in the branded layout - prefer a dedicated apps.common.emails function."""

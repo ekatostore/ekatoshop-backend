@@ -96,7 +96,7 @@ def guard(phone, ip, *, channel="sms", request=None):
     from .models import OtpSendLog
     cfg = _otp_settings()
     if channel == "sms" and region_of(phone) not in cfg["countries"]:
-        raise SendRefused("unsupported_country", "We can only send codes to Ghana numbers.", 400)
+        raise SendRefused("unsupported_country", "We can't send codes to numbers in this country yet.", 400)
     now = timezone.now()
     per_number = OtpSendLog.objects.filter(phone=phone)
     hour = per_number.filter(created_at__gte=now - timedelta(hours=1))

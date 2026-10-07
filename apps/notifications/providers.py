@@ -1,7 +1,7 @@
 """
 Provider adapters. Email goes through Resend when RESEND_API_KEY is set
-(apps/common/resend.py), SMS through Sailup when SAILUP_API_KEY is set
-(apps/common/sailup.py). WhatsApp (Meta) and push (Firebase) have no provider
+(apps/common/resend.py), SMS through apps/common/sms.py (Ghana: Sailup, other
+countries: Twilio). WhatsApp (Meta) and push (Firebase) have no provider
 yet: a send on a channel without one raises NotConnected (logged only when
 NOTIFICATIONS_ALLOW_STUBS is on - development and tests). Each returns
 (ok, provider_message_id).
@@ -28,8 +28,8 @@ def is_connected(channel) -> bool:
     if channel == "email":
         return resend.configured()
     if channel == "sms":
-        from apps.common import sailup
-        return sailup.configured()
+        from apps.common import sms
+        return sms.any_configured()
     return False
 
 
@@ -57,12 +57,12 @@ def send(channel, *, to, subject, body, idempotency_key=None, tags=None):
             logger.warning("Email to %s failed: %s", to, exc)
             return False, ""
     if channel == "sms":
-        from apps.common import sailup
-        if sailup.configured():
+        from apps.common import sms   # Ghana -> Sailup, elsewhere -> Twilio
+        if sms.configured_for(to):
             from apps.accounts.notifications import report_sms_problem
             try:
-                res = sailup.send_sms(to=to, body=body)
-            except sailup.SailupError as exc:
+                res = sms.send(to, body)
+            except sms.SmsError as exc:
                 logger.warning("SMS to %s failed: %s", to, exc)
                 report_sms_problem(exc)
                 return False, ""

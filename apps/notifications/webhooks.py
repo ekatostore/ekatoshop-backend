@@ -128,3 +128,39 @@ class SailupWebhookView(APIView):
         elif outcome in SAILUP_FAILED:
             logger.info("SMS %s for %s (not a notification, e.g. a sign-in code)", outcome, data.get("recipient"))
         return Response({"ok": True})
+
+
+TWILIO_FAILED = {"failed", "undelivered"}
+
+
+class TwilioWebhookView(APIView):
+    """
+    POST /api/v1/notifications/webhooks/twilio/ - SMS delivery outcomes from Twilio (numbers
+    outside Ghana). Verifies X-Twilio-Signature (TWILIO_AUTH_TOKEN), ignores repeats, then
+    updates the matching notification like the Sailup webhook does.
+    """
+    authentication_classes = []
+    permission_classes = [AllowAny]
+
+    def post(self, request):
+        from apps.common import twilio
+        token = getattr(settings, "TWILIO_AUTH_TOKEN", "")
+        if not token:
+            return Response({"detail": "Twilio not configured."}, status=503)
+        params = {k: request.POST.get(k) for k in request.POST}
+        url = getattr(settings, "TWILIO_STATUS_CALLBACK_URL", "") or request.build_absolute_uri()
+        if not twilio.valid_signature(url, params, request.headers.get("X-Twilio-Signature", ""), token):
+            logger.warning("Rejected Twilio webhook (bad signature)")
+            return Response({"detail": "invalid signature"}, status=400)
+        sid, outcome = params.get("MessageSid", ""), (params.get("MessageStatus") or "").lower()
+        if not cache.add(f"twilio-webhook:{sid}:{outcome}", 1, timeout=60 * 60 * 24):
+            return Response({"ok": True, "duplicate": True})
+        n = Notification.objects.filter(provider_message_id=sid).first() if sid else None
+        if n is not None and (outcome == "delivered" or outcome in TWILIO_FAILED):
+            n.status = NotificationStatus.DELIVERED if outcome == "delivered" else NotificationStatus.FAILED
+            n.error = "" if outcome == "delivered" else f"SMS {outcome} (Twilio {params.get('ErrorCode') or ''})".strip()
+            n.save(update_fields=["status", "error", "updated_at"])
+        elif outcome in TWILIO_FAILED:
+            logger.info("SMS %s for %s (not a notification, e.g. a sign-in code)", outcome, params.get("To"))
+        return Response({"ok": True})
+
