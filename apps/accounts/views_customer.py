@@ -183,11 +183,13 @@ class CustomerStartView(_Public):
             return err
         customer = Customer.objects.filter(phone=phone).first()
         if not customer or customer.is_suspended:
-            if cs.region_of(phone) not in cs._otp_settings()["countries"]:
+            if not cs.can_receive_codes(phone):
                 return api_error("unsupported_country",
                                  "We can't send codes to numbers in this country yet.", 400)
             return Response({"action": "signup", "resend_available_in": 0,
-                             "masked_phone": None, "expires_in": cs.EXPIRES_IN})
+                             "masked_phone": None, "expires_in": cs.EXPIRES_IN,
+                             # sign-up will need an email for countries we can't text
+                             "email_required": cs.email_route(phone)})
         purpose = (VerificationPurpose.LOGIN if customer.phone_verified
                    else VerificationPurpose.SIGNUP)
         remaining = services.otp_cooldown_remaining(phone, purpose)
@@ -196,8 +198,10 @@ class CustomerStartView(_Public):
                 remaining = cs.send_code(phone, purpose, request)
             except cs.SendRefused as exc:
                 return _refused(exc)
+        dest = cs.code_destination(phone)
         return Response({"action": "login" if customer.phone_verified else "verify",
-                         "resend_available_in": remaining, "masked_phone": mask_phone(phone),
+                         "resend_available_in": remaining,
+                         "masked_phone": dest["sent_to"] or mask_phone(phone), **dest,
                          "expires_in": cs.EXPIRES_IN,
                          "has_password": bool(customer.password)})
 
@@ -219,6 +223,9 @@ class CustomerSignupView(_Public):
             return api_error("phone_exists", "An account with this phone already exists.",
                              status.HTTP_409_CONFLICT)
         email = (d.get("email") or "").strip().lower()
+        if cs.email_route(phone) and not email:
+            return api_error("email_required", "Enter your email address - we can't text numbers in this "
+                             "country yet, so we'll email your code.", 400, field="email")
         if email and Customer.objects.filter(email__iexact=email).exclude(
                 id=getattr(existing, "id", None)).exists():
             return api_error("email_exists", "Another account uses this email.",
@@ -242,18 +249,22 @@ class CustomerSignupView(_Public):
                     remaining = cs.send_code(phone, VerificationPurpose.SIGNUP, request)
                 except cs.SendRefused as exc:
                     return _refused(exc)
-            return Response({"detail": "Verify the code sent to your phone.",
+            dest = cs.code_destination(phone, email)
+            return Response({"detail": "Verify the code we sent you.",
                              "customer_id": str(existing.id), "resend_available_in": remaining,
-                             "expires_in": cs.EXPIRES_IN}, status=status.HTTP_200_OK)
+                             "expires_in": cs.EXPIRES_IN, **dest}, status=status.HTTP_200_OK)
+        by_email = cs.email_route(phone)       # a country we can't text: the code goes by email
         try:
-            cs.guard(phone, _client_ip(request), request=request)
+            cs.guard(phone, _client_ip(request), channel="email" if by_email else "sms", request=request)
         except cs.SendRefused as exc:
             return _refused(exc)
+        # MoMo is Ghana-only: a foreign number is never a payout number by default.
+        momo = d.get("momo_payout_number") or (phone if cs.region_of(phone) == "GH" else "")
         try:
             with transaction.atomic():
                 customer = Customer.objects.create_customer(
                     phone=phone, full_name=d["full_name"], password=d.get("password") or None,
-                    momo_payout_number=d.get("momo_payout_number") or phone, email=email,
+                    momo_payout_number=momo, email=email,
                     preferred_channel=d["preferred_channel"], language=d["language"])
                 for k, v in consent.items():
                     setattr(customer, k, v)
@@ -264,15 +275,16 @@ class CustomerSignupView(_Public):
         if d.get("referral_code"):
             from apps.engagement.services import record_referral
             record_referral(d["referral_code"], customer)
-        if email:
+        if email and not cs.email_route(phone):   # emailed code below verifies it otherwise
             cs.send_email_verification(customer)
         try:
-            cooldown = cs.send_code(phone, VerificationPurpose.SIGNUP, request)
+            cooldown = cs.send_code(phone, VerificationPurpose.SIGNUP, request, email=email or None)
         except cs.SendRefused as exc:
             return _refused(exc)
-        return Response({"detail": "Verify the code sent to your phone.",
+        return Response({"detail": "Verify the code we sent you.",
                          "customer_id": str(customer.id), "resend_available_in": cooldown,
-                         "expires_in": cs.EXPIRES_IN}, status=status.HTTP_201_CREATED)
+                         "expires_in": cs.EXPIRES_IN, **cs.code_destination(phone, email)},
+                        status=status.HTTP_201_CREATED)
 
 
 class CustomerVerifyPhoneView(_Public):
@@ -294,7 +306,12 @@ class CustomerVerifyPhoneView(_Public):
         if outcome != OTPResult.OK:
             return _otp_error(outcome)
         customer.phone_verified = True
-        customer.save(update_fields=["phone_verified", "updated_at"])
+        fields = ["phone_verified", "updated_at"]
+        if cs.email_route(phone) and customer.email:     # the code went to their email
+            customer.email_verified, customer.email_verified_at = True, timezone.now()
+            customer.verified_via = "email"
+            fields += ["email_verified", "email_verified_at", "verified_via"]
+        customer.save(update_fields=fields)
         return _signed_in(customer, request, ser.validated_data.get("remember", True))
 
 
@@ -695,15 +712,18 @@ class GoogleSendCodeView(_Public):
         phone, err = _phone(ser.validated_data["phone"])
         if err:
             return err
+        google_email = (_ticket(ser.validated_data["google_ticket"]) or {}).get("email") or ""
+        email = cs._customer_email(phone) or google_email      # countries we can't text: by email
         remaining = services.otp_cooldown_remaining(phone, VerificationPurpose.LOGIN)
         if remaining <= 0:
             try:
-                remaining = cs.send_code(phone, VerificationPurpose.LOGIN, request)
+                remaining = cs.send_code(phone, VerificationPurpose.LOGIN, request, email=email or None)
             except cs.SendRefused as exc:
                 return _refused(exc)
         exists = Customer.objects.filter(phone=phone).exists()
+        dest = cs.code_destination(phone, email)
         return Response({"resend_available_in": remaining, "expires_in": cs.EXPIRES_IN,
-                         "masked_phone": mask_phone(phone),
+                         "masked_phone": dest["sent_to"] or mask_phone(phone), **dest,
                          "account": "existing" if exists else "new"})
 
 
@@ -784,7 +804,8 @@ class ChangePhoneView(APIView):
         c.pending_phone = phone
         c.save(update_fields=["pending_phone", "updated_at"])
         try:
-            cooldown = cs.send_code(phone, VerificationPurpose.LOGIN, request)
+            cooldown = cs.send_code(phone, VerificationPurpose.LOGIN, request,
+                                    email=request.user.email or None)   # if we can't text that country
         except cs.SendRefused as exc:
             return _refused(exc)
         return Response({"masked_phone": mask_phone(phone), "resend_available_in": cooldown,

@@ -871,6 +871,11 @@ def _sms_countries():
     return _otp_settings()["countries"] or ["GH"]
 
 
+def _email_code_countries():
+    from apps.accounts.customer_security import _otp_settings
+    return _otp_settings()["email_countries"]
+
+
 class ShopConfigView(APIView):
     """GET shop/config/ - public settings the storefront needs (cached 10 min)."""
     authentication_classes = []
@@ -906,6 +911,8 @@ class ShopConfigView(APIView):
                     # Countries whose numbers can receive sign-in codes (Ops -> Notifications):
                     # the phone field's country picker shows exactly these.
                     "sms_countries": _sms_countries(),
+                    # ...and those whose codes go by email (sign-up then asks for an email).
+                    "email_code_countries": _email_code_countries(),
                     "otp_ttl_seconds": cs.EXPIRES_IN, "password_policy": cs.POLICY,
                     "features": {"google": bool(getattr(dj, "GOOGLE_OAUTH_CLIENT_IDS", [])),
                                  "email_code": True, "voice_code": False,

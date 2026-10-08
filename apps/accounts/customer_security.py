@@ -76,6 +76,9 @@ def _otp_settings():
     n = get_settings("notifications")
     return {"countries": [c.strip().upper() for c in str(n.get("otp_allowed_countries", "GH")).split(",")
                           if c.strip()],
+            # Countries we can't text (yet): their codes go by EMAIL (e.g. US, CA).
+            "email_countries": [c.strip().upper() for c in str(n.get("email_code_countries", "")).split(",")
+                                if c.strip()],
             "per_hour": int(n.get("otp_per_number_hour", 5)),
             "per_day": int(n.get("otp_per_number_day", 10)),
             "per_ip_hour": int(n.get("otp_per_ip_hour", 20)),
@@ -142,13 +145,45 @@ def sms_text(code, *, reset=False):
     return f"{text}\n\n@{host} #{code}" if host else text
 
 
+def email_route(phone):
+    """Numbers from the "verify by email" countries get their codes by email."""
+    return region_of(phone) in _otp_settings()["email_countries"]
+
+
+def can_receive_codes(phone):
+    cfg = _otp_settings()
+    return region_of(phone) in cfg["countries"] or region_of(phone) in cfg["email_countries"]
+
+
+def _customer_email(phone):
+    from .models import Customer
+    return (Customer.objects.filter(phone=phone).values_list("email", flat=True).first() or "").strip()
+
+
+def code_destination(phone, email=None):
+    """{"code_channel": "sms"|"email", "sent_to": masked} - for responses and screens."""
+    from apps.common.text import mask_phone
+    if email_route(phone):
+        e = (email or _customer_email(phone)).strip()
+        return {"code_channel": "email", "sent_to": mask_email(e) if e else None}
+    return {"code_channel": "sms", "sent_to": mask_phone(phone)}
+
+
 def send_code(phone, purpose, request, *, channel="sms", email=None):
     """Guard, issue and deliver a code for `phone` (the OTP subject is always the
-    phone, whatever the channel). Returns the cooldown seconds. Raises SendRefused."""
+    phone, whatever the channel). Numbers from the "verify by email" countries are sent
+    by email (the given address, else the account's). Returns the cooldown seconds.
+    Raises SendRefused."""
     from . import notifications, services
     from .clientinfo import client_ip
     from .enums import VerificationPurpose
     from .models import OtpSendLog
+    if channel == "sms" and email_route(phone):
+        email = (email or _customer_email(phone)).strip()
+        if not email:
+            raise SendRefused("email_required", "We send codes for numbers in this country by email. "
+                              "Add your email address to continue.", 400)
+        channel = "email"
     ip = client_ip(request)
     guard(phone, ip, channel=channel, request=request)
     code = services.issue_otp(phone, purpose)

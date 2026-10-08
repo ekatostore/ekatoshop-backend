@@ -150,6 +150,9 @@ class Customer(TimeStampedUUIDModel):
     avatar_url = models.URLField(max_length=500, blank=True, default="")   # '' = initials
     phone = models.CharField(max_length=20, unique=True)  # E.164, normalised on save
     phone_verified = models.BooleanField(default=False)
+    # How the account was confirmed: "sms" (the phone, by text) or "email" (countries we
+    # can't text - the phone number is then a contact number, not confirmed).
+    verified_via = models.CharField(max_length=8, default="sms", choices=[("sms", "Text message"), ("email", "Email")])
     email = models.EmailField(blank=True, default="")
     password = models.CharField(max_length=128, blank=True)  # optional (OTP-only ok)
 

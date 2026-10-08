@@ -105,6 +105,8 @@ _KEYS = [
 
     ("notifications", "otp_allowed_countries", S, "GH", "Code SMS countries",
      {"max_length": 60, "help": "ISO codes, comma-separated. GH uses Sailup; other countries use Twilio. Others are refused."}),
+    ("notifications", "email_code_countries", S, "", "Countries that verify by email",
+     {"max_length": 60, "help": "ISO codes, comma-separated. Numbers from these countries get their codes by email (e.g. US, CA while texting isn't available)."}),
     ("notifications", "otp_per_number_hour", I, 5, "Codes per number per hour", {"min": 1}),
     ("notifications", "otp_per_number_day", I, 10, "Codes per number per day", {"min": 1}),
     ("notifications", "otp_per_ip_hour", I, 20, "Codes per IP per hour", {"min": 1}),
