@@ -1248,3 +1248,57 @@ def _unmatched_manual_ids(min_age_days=2, max_age_days=14):
     return [p.id for p in pays if p.paystack_reference not in matched
             and (not p.provider_reference or p.provider_reference not in matched)]
 
+
+PAYSTACK_DONE = {"processed", "success"}
+PAYSTACK_FAILED = {"failed", "reversed", "abandoned"}
+
+
+def check_refund_with_paystack(refund_id):
+    """A refund stays "processing" until Paystack's webhook confirms each part. If that
+    webhook was missed, ask Paystack directly and apply the answer through the SAME paths
+    the webhooks use (complete_refund / fail_refund / paystack_refund_event), so the ledger
+    is identical. -> {"status": <refund status after>, "parts": [{part, paystack}]}."""
+    from . import paystack_transfers
+    refund = Refund.objects.get(id=refund_id)
+    out = []
+    if refund.status != enums.RefundStatus.PROCESSING:
+        return {"status": refund.status, "parts": out}
+    for t in Transfer.objects.filter(split_refund=refund, status=enums.TransferStatus.PENDING).order_by("created_at"):
+        try:
+            if t.destination == enums.TransferDestination.ORIGINAL:
+                code = (t.paystack_transfer_code or "").removeprefix("RFD_")
+                if not code:
+                    out.append({"part": t.reference, "paystack": "not sent yet"})
+                    continue
+                st = str(paystack_transfers.fetch_refund(code).get("status") or "").lower()
+                with transaction.atomic():
+                    if st in PAYSTACK_DONE:
+                        paystack_refund_event("refund.processed", {"id": code})
+                    elif st in PAYSTACK_FAILED:
+                        paystack_refund_event("refund.failed", {"id": code, "reason": f"Paystack: {st}"})
+            else:
+                st = str(paystack_transfers.verify_transfer(t.reference).get("status") or "").lower()
+                with transaction.atomic():
+                    if st in PAYSTACK_DONE:
+                        complete_refund(t.reference)
+                    elif st in PAYSTACK_FAILED:
+                        fail_refund(t.reference, reason=f"Paystack transfer {st}")
+            out.append({"part": t.reference, "paystack": st or "unknown"})
+        except Exception as exc:  # noqa: BLE001 - one part's error mustn't stop the others
+            logger.warning("Paystack status check failed for %s: %s", t.reference, exc)
+            out.append({"part": t.reference, "paystack": "couldn't check", "error": type(exc).__name__})
+    refund.refresh_from_db()
+    return {"status": refund.status, "parts": out}
+
+
+def check_processing_refunds(older_than_minutes=60, limit=50):
+    """Hourly: refunds still "processing" an hour after sending (a missed webhook) are
+    checked with Paystack. Returns how many changed."""
+    cutoff = timezone.now() - timedelta(minutes=older_than_minutes)
+    changed = 0
+    for rid in (Refund.objects.filter(status=enums.RefundStatus.PROCESSING, updated_at__lt=cutoff)
+                .order_by("updated_at").values_list("id", flat=True)[:limit]):
+        if check_refund_with_paystack(rid)["status"] != enums.RefundStatus.PROCESSING:
+            changed += 1
+    return changed
+

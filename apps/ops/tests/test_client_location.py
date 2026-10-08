@@ -22,10 +22,21 @@ class _FakeReader:
         return self.DB.get(ip)
 
 
+class _FakeNetworks:
+    """The network (ASN) database - faked too, so results don't depend on a downloaded file."""
+    DB = {"41.66.200.12": {"autonomous_system_organization": "Vodafone Ghana"},
+          "102.176.1.1": {"autonomous_system_organization": "SCANCOM PLC"},
+          "81.2.69.160": {"autonomous_system_organization": "British Telecommunications PLC"}}
+
+    def get(self, ip):
+        return self.DB.get(ip)
+
+
 @pytest.fixture(autouse=True)
 def fake_geo(monkeypatch):
     clientinfo._trusted_networks.cache_clear()
     monkeypatch.setattr(clientinfo, "_reader", lambda: _FakeReader())
+    monkeypatch.setattr(clientinfo, "_asn_reader", lambda: _FakeNetworks())
     yield
     clientinfo._trusted_networks.cache_clear()
 
@@ -45,7 +56,8 @@ def test_client_ip_only_trusts_listed_proxies():
 
 
 def test_locate_and_device():
-    assert clientinfo.locate("41.66.200.12")["label"] == "Accra, GH"
+    # Country + network, never the (often wrong) town.
+    assert clientinfo.locate("41.66.200.12")["label"] == "Ghana · Telecel"
     assert clientinfo.locate("192.168.1.4")["label"] == "Local network"
     assert clientinfo.locate("8.8.4.4") is None
     app = clientinfo.describe_device("EkatostoreOps/1.4.0 (Android 14; SM-A155F)")
@@ -67,10 +79,10 @@ def test_sessions_list_location_and_admin_revoke(api, owner, staff_factory):
                                  "Mobile/15E148 Safari/604.1")
     create_staff_session(sup, req)
     sess = StaffSession.objects.get(staff=sup)
-    assert sess.location == "Accra, GH" and sess.country_code == "GH"
+    assert sess.location == "Ghana · Telecel" and sess.country_code == "GH"
     api.force_authenticate(user=owner)
     rows = api.get(f"/api/v1/auth/staff/users/{sup.id}/sessions/").data
-    assert rows[0]["location"] == "Accra, GH" and rows[0]["device_info"]["type"] == "mobile"
+    assert rows[0]["location"] == "Ghana · Telecel" and rows[0]["device_info"]["type"] == "mobile"
     r = api.delete(f"/api/v1/auth/staff/users/{sup.id}/sessions/{sess.id}/")
     assert r.status_code == 204
     sess.refresh_from_db()
@@ -99,5 +111,5 @@ def test_new_country_triggers_sign_in_alert(owner):
         security.record_attempt(rf.get("/", REMOTE_ADDR=ip, HTTP_USER_AGENT=ua), staff=owner,
                                 method="password", result="success")
     # 1st: nothing to compare; 2nd: same device, same country (GH) -> quiet; 3rd: GB -> alert
-    assert len(mail.outbox) == 1 and "London, GB" in mail.outbox[0].body
+    assert len(mail.outbox) == 1 and "United Kingdom · British Telecommunications" in mail.outbox[0].body
     assert StaffLoginAttempt.objects.filter(staff=owner, country_code="GB").exists()

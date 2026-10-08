@@ -365,6 +365,11 @@ CELERY_BEAT_SCHEDULE = {
         "task": "apps.finance.tasks.check_paystack_balance",
         "schedule": crontab(minute=15),
     },
+    "check-processing-refunds": {
+        # Refunds still "processing" an hour after sending: ask Paystack (missed webhook).
+        "task": "apps.finance.tasks.check_processing_refunds",
+        "schedule": crontab(minute=20),
+    },
     "daily-refund-batch": {
         "task": "apps.finance.tasks.daily_refund_batch",
         "schedule": crontab(hour=9, minute=0),  # 09:00 GMT

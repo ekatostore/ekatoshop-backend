@@ -66,3 +66,9 @@ def sweep_cancellations():
     from .cancellations import sweep
     return sweep()
 
+
+@shared_task(name="apps.finance.tasks.check_processing_refunds")
+def check_processing_refunds():
+    """Hourly safety net for missed Paystack webhooks (refunds stuck in "processing")."""
+    return services.check_processing_refunds()
+

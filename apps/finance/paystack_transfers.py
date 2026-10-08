@@ -37,6 +37,20 @@ def create_refund(*, transaction_reference, amount_pesewas):
     return resp.json()["data"]
 
 
+def fetch_refund(refund_id):
+    """GET /refund/:id -> {"status": "pending" | "processing" | "processed" | "failed", ...}."""
+    resp = httpx.get(f"{settings.PAYSTACK_BASE_URL}/refund/{refund_id}", headers=_headers(), timeout=20)
+    resp.raise_for_status()
+    return resp.json()["data"]
+
+
+def verify_transfer(reference):
+    """GET /transfer/verify/:reference -> {"status": "success" | "failed" | "reversed" | "pending" ...}."""
+    resp = httpx.get(f"{settings.PAYSTACK_BASE_URL}/transfer/verify/{reference}", headers=_headers(), timeout=20)
+    resp.raise_for_status()
+    return resp.json()["data"]
+
+
 def ghs_balance():
     """The Paystack balance in GHS (cedis), or None if Paystack doesn't report one."""
     from decimal import Decimal

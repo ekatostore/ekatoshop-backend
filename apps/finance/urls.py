@@ -18,6 +18,8 @@ urlpatterns = [
     path("disputes/", views.DisputeListView.as_view(), name="disputes"),
     path("refunds/<uuid:refund_id>/process/", views.ProcessRefundView.as_view(),
          name="refund-process"),
+    path("refunds/<uuid:refund_id>/check-status/", views.CheckRefundView.as_view(),
+         name="refund-check-status"),
     path("refunds/<uuid:refund_id>/resolve/", views.ResolveRefundView.as_view(),
          name="refund-resolve"),
     path("refunds/<uuid:refund_id>/approve-number/", views.ApproveRefundNumberView.as_view(),

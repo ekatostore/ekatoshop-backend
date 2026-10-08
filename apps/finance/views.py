@@ -122,6 +122,17 @@ class ProcessRefundView(_MoneyView):
 
 @extend_schema_view(
     post=extend_schema(
+        tags=["Finance · Refunds"], summary="Check a processing refund with Paystack (missed webhook)",
+        request=None, responses=OpenApiTypes.OBJECT),
+)
+class CheckRefundView(_MoneyView):
+    def post(self, request, refund_id):
+        get_object_or_404(Refund, id=refund_id)
+        return Response(services.check_refund_with_paystack(refund_id))
+
+
+@extend_schema_view(
+    post=extend_schema(
         tags=["Finance · Refunds"], summary="Resolve a failed refund",
         request=ResolveRefundSerializer,
         responses={200: RefundSerializer}),
