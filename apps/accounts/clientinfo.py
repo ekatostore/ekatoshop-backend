@@ -1,6 +1,8 @@
 """
 Who is calling: real client IP (through trusted proxies), a readable device,
-and an approximate location from a local IP-location database.
+and where from - shown as COUNTRY + NETWORK ("Ghana · MTN"), both reliable from IP data.
+Towns are NOT shown: IP-to-town guesses are often wrong in Ghana (mobile networks route
+through shared gateways), so a session in Accra could read "Prestea".
 
 IP location runs entirely locally from an .mmdb file (DB-IP City Lite or
 MaxMind GeoLite2 City - same format), so no visitor IP leaves the server.
@@ -9,6 +11,7 @@ If the file or the `maxminddb` package is missing, location is simply None.
 import ipaddress
 import logging
 import os
+import re
 from functools import lru_cache
 
 from django.conf import settings
@@ -88,8 +91,79 @@ def _reader():
         return None
 
 
+@lru_cache(maxsize=1)
+def _asn_reader():
+    """The network-provider database (DB-IP ASN Lite / GeoLite2-ASN), or None."""
+    path = getattr(settings, "GEOIP_ASN_DB_PATH", "")
+    if not path or not os.path.exists(path):
+        return None
+    try:
+        import maxminddb
+        return maxminddb.open_database(path)
+    except Exception:  # noqa: BLE001 - optional; never break sign-in
+        logger.exception("Could not open the network (ASN) database at %s", path)
+        return None
+
+
 def reload_database():
     _reader.cache_clear()
+    _asn_reader.cache_clear()
+
+
+# The names people know, for the networks they'll see most (matched on the registered
+# organisation name, which is often the company behind the brand).
+NETWORK_NAMES = [
+    (r"scancom|\bmtn\b", "MTN"),
+    (r"vodafone ghana|ghana telecom|telecel", "Telecel"),
+    (r"airteltigo|millicom|\btigo\b|airtel ghana|\bairtel\b", "AirtelTigo"),
+    (r"glo mobile|globacom", "Glo"),
+    (r"surfline", "Surfline"),
+    (r"busy internet|\bbusy\b", "Busy"),
+    (r"\bgcnet\b|ghana cyber", "GCNet"),
+    (r"comsys", "Comsys"),
+]
+DATA_CENTRES = [
+    (r"amazon|aws", "Amazon"), (r"google", "Google"), (r"microsoft|azure", "Microsoft"),
+    (r"digitalocean", "DigitalOcean"), (r"hetzner", "Hetzner"), (r"\bovh", "OVH"),
+    (r"linode|akamai", "Akamai"), (r"oracle", "Oracle"), (r"cloudflare", "Cloudflare"),
+    (r"\bm247\b|datacamp|leaseweb|choopa|vultr|contabo", None),
+]
+_SUFFIX = re.compile(r"[,.]?\s+(?:ltd|limited|plc|inc|llc|l\.?l\.?c|co|company|s\.?a|gmbh|b\.?v|corp|corporation)\.?$", re.I)
+
+
+def network_name(org):
+    """'SCANCOM PLC' -> 'MTN'; 'Hetzner Online GmbH' -> 'Hetzner (data centre)'."""
+    raw = re.sub(r"\s+", " ", str(org or "")).strip()
+    if not raw:
+        return None
+    low = raw.lower()
+    for pattern, name in NETWORK_NAMES:
+        if re.search(pattern, low):
+            return name
+    for pattern, name in DATA_CENTRES:
+        if re.search(pattern, low):
+            return f"{name or _tidy(raw)} (data centre)"
+    return _tidy(raw)
+
+
+def _tidy(raw):
+    name = raw
+    for _ in range(2):
+        name = _SUFFIX.sub("", name).strip()
+    if name.isupper() and len(name) > 4:
+        name = name.title()
+    return name[:40]
+
+
+def network(ip):
+    reader = _asn_reader()
+    if reader is None:
+        return None
+    try:
+        rec = reader.get(str(ip)) or {}
+    except Exception:  # noqa: BLE001
+        return None
+    return network_name(rec.get("autonomous_system_organization"))
 
 
 def _name(rec, key):
@@ -121,11 +195,14 @@ def locate(ip):
     region = _name({"s": subs[0]}, "s") if subs else None
     country = _name(rec, "country")
     cc = (rec.get("country") or {}).get("iso_code")
-    if not (city or country):
+    if not country:
         return None
-    label = ", ".join(x for x in (city or region, cc or country) if x)
+    net = network(addr)
+    # Label = what IP data gets right: the country and the network. (city/region are kept
+    # for anyone who needs them, but never shown - they're often wrong in Ghana.)
+    label = " · ".join(x for x in (country, net) if x)
     return {"city": city, "region": region, "country": country, "country_code": cc,
-            "label": label}
+            "network": net, "label": label}
 
 
 # --------------------------------------------------------------------------- device

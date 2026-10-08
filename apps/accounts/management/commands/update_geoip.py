@@ -23,6 +23,7 @@ from django.conf import settings
 from django.core.management.base import BaseCommand, CommandError
 
 DBIP_URL = "https://download.db-ip.com/free/dbip-city-lite-{ym}.mmdb.gz"
+DBIP_ASN_URL = "https://download.db-ip.com/free/dbip-asn-lite-{ym}.mmdb.gz"
 MAXMIND_URL = ("https://download.maxmind.com/app/geoip_download?edition_id=GeoLite2-City"
                "&license_key={key}&suffix=tar.gz")
 
@@ -52,6 +53,8 @@ class Command(BaseCommand):
             self._install(data, target)
             self.stdout.write(self.style.SUCCESS(f"Installed {source} -> {target} "
                                                  f"({len(data) / 1e6:.1f} MB)"))
+            if not o["file"]:
+                self._install_asn(o["provider"])
         from apps.accounts.clientinfo import locate, reload_database
         reload_database()
         if o["check"]:
@@ -64,18 +67,37 @@ class Command(BaseCommand):
         with urllib.request.urlopen(req, timeout=120) as r:  # noqa: S310 - fixed https URLs
             return r.read()
 
-    def _dbip(self):
+    def _dbip(self, url_template=DBIP_URL, label="DB-IP City Lite"):
         today = date.today()
         months = [today.strftime("%Y-%m"),
                   (today.replace(day=1) - timedelta(days=1)).strftime("%Y-%m")]
         last_err = None
         for ym in months:                       # this month's file may not be out yet
-            url = DBIP_URL.format(ym=ym)
+            url = url_template.format(ym=ym)
             try:
                 return gzip.decompress(self._get(url)), url
             except Exception as exc:  # noqa: BLE001
                 last_err = exc
-        raise CommandError(f"Couldn't download DB-IP City Lite: {last_err}")
+        raise CommandError(f"Couldn't download {label}: {last_err}")
+
+    def _install_asn(self, provider):
+        """The network-provider database ("Ghana · MTN"). Best-effort: if it can't be fetched,
+        locations show the country only - a deploy must never fail over it."""
+        target = settings.GEOIP_ASN_DB_PATH
+        try:
+            if provider == "maxmind":
+                key = getattr(settings, "MAXMIND_LICENSE_KEY", "")
+                blob = self._get(MAXMIND_URL.format(key=key).replace("GeoLite2-City", "GeoLite2-ASN"))
+                with tarfile.open(fileobj=io.BytesIO(blob), mode="r:gz") as tar:
+                    member = next(m for m in tar.getmembers() if m.name.endswith(".mmdb"))
+                    data, source = tar.extractfile(member).read(), "MaxMind GeoLite2-ASN"
+            else:
+                data, source = self._dbip(DBIP_ASN_URL, "DB-IP ASN Lite")
+            self._install(data, target)
+            self.stdout.write(self.style.SUCCESS(f"Installed {source} -> {target} ({len(data) / 1e6:.1f} MB)"))
+        except Exception as exc:  # noqa: BLE001
+            self.stdout.write(self.style.WARNING(f"Network database not updated ({exc}); "
+                                                 "locations will show the country only."))
 
     def _maxmind(self):
         key = getattr(settings, "MAXMIND_LICENSE_KEY", "")

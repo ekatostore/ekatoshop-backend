@@ -442,6 +442,8 @@ TRUSTED_PROXY_IPS = env.list("TRUSTED_PROXY_IPS", default=["127.0.0.1", "::1"])
 # Local IP-location database (.mmdb). Fill it with:  python manage.py update_geoip
 GEOIP_DB_PATH = env("GEOIP_DB_PATH", default=str(BASE_DIR / "var" / "geoip" / "city.mmdb"))
 GEOIP_PROVIDER = env("GEOIP_PROVIDER", default="dbip")          # dbip | maxmind
+# Network provider ("MTN", "Telecel"...) shown next to the country; same providers, same command.
+GEOIP_ASN_DB_PATH = env("GEOIP_ASN_DB_PATH", default=str(BASE_DIR / "var" / "geoip" / "asn.mmdb"))
 MAXMIND_LICENSE_KEY = env("MAXMIND_LICENSE_KEY", default="")
 
 # --- Customer auth -----------------------------------------------------------

@@ -52,7 +52,7 @@ def device_label(ua):
 
 
 def location_for(ip):
-    """IP -> 'City, CC' from the local IP-location database, or None."""
+    """IP -> 'Ghana · MTN' (country and network) from the local databases, or None."""
     from .clientinfo import locate
     loc = locate(ip)
     return loc["label"] if loc else None

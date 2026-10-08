@@ -247,7 +247,7 @@ class _SessionBase(TimeStampedUUIDModel):
     token_hash = models.CharField(max_length=64, unique=True)
     ip = models.GenericIPAddressField(null=True, blank=True)
     user_agent = models.TextField(blank=True)
-    location = models.CharField(max_length=120, blank=True)      # "Accra, GH"
+    location = models.CharField(max_length=120, blank=True)      # "Ghana · MTN"
     country_code = models.CharField(max_length=2, blank=True)
     last_active_at = models.DateTimeField(default=timezone.now)
     expires_at = models.DateTimeField()
