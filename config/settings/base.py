@@ -24,6 +24,14 @@ SECRET_KEY = env("DJANGO_SECRET_KEY", default="dev-insecure-change-me")
 DEBUG = env.bool("DJANGO_DEBUG", default=False)
 ALLOWED_HOSTS = env.list("DJANGO_ALLOWED_HOSTS", default=[])
 
+# Django admin and the API docs are OFF in production unless switched on. The admin signs
+# staff in with a password alone - no 2FA, approvals, idle sign-out or Ops audit trail -
+# and the docs publish a map of every endpoint. Turn on only briefly, behind a hard-to-guess
+# path (DJANGO_ADMIN_URL), when you genuinely need them.
+ADMIN_ENABLED = env.bool("DJANGO_ADMIN_ENABLED", default=DEBUG)
+ADMIN_URL = env("DJANGO_ADMIN_URL", default="admin/")
+API_DOCS_ENABLED = env.bool("API_DOCS_ENABLED", default=DEBUG)
+
 # --- Applications ---------------------------------------------------------
 DJANGO_APPS = [
     "django.contrib.admin",

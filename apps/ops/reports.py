@@ -18,6 +18,7 @@ from decimal import Decimal
 
 from django.db.models import Count, Exists, F, OuterRef, Q, Sum
 from django.utils import timezone
+from apps.common.spreadsheet import safe_cell
 
 WINDOWS = {"30d": (30, "Last 30 days"), "90d": (90, "Last 90 days"),
            "12m": (365, "Last 12 months")}
@@ -375,7 +376,7 @@ def report_csv(slug, p):
         w.writerow(["step", s["label"], "", "", s["count"], f"{s['share']:.4f}",
                     f"{s['drop']:.4f}" if "drop" in s else "", delta_num, "", ""])
     for r in data["by_campaign"]:
-        w.writerow(["campaign", r["title"], r["id"], r["reference"], "", "", "", "",
+        w.writerow(["campaign", safe_cell(r["title"]), r["id"], r["reference"], "", "", "", "",
                     r["paid"], f"{r['rate']:.4f}"])
     return buf.getvalue(), f"{slug}-{p.window}.csv"
 

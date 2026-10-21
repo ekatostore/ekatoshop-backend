@@ -281,7 +281,8 @@ class StaffPasswordResetRequestView(APIView):
         email = ser.validated_data["email"].lower()
         staff = StaffUser.objects.filter(email=email, is_active=True).first()
         if staff:  # silent no-op if not found (no user enumeration)
-            token = services.make_signed_token({"sid": str(staff.id)}, salt="staff-reset")
+            token = services.make_signed_token({"sid": str(staff.id), "pw": services.password_fingerprint(staff)},
+                                               salt="staff-reset")
             link = staff_link(f"/reset?token={token}")
             from apps.common import emails
             from apps.common.mailer import send_branded
@@ -311,6 +312,8 @@ class StaffPasswordResetConfirmView(APIView):
             return Response({"detail": "Reset link invalid or expired."},
                             status=status.HTTP_400_BAD_REQUEST)
         staff = StaffUser.objects.filter(id=payload["sid"], is_active=True).first()
+        if payload.get("pw") != services.password_fingerprint(staff):     # already used, or old link
+            return Response({"detail": "Reset link invalid or expired."}, status=status.HTTP_400_BAD_REQUEST)
         if not staff:
             return Response({"detail": "Invalid link."}, status=status.HTTP_400_BAD_REQUEST)
         staff.set_password(ser.validated_data["new_password"])
@@ -336,6 +339,14 @@ class StaffInviteCreateView(APIView):
         role = Role.objects.filter(id=ser.validated_data["role_id"]).first()
         if not role:
             return Response({"detail": "Unknown role."}, status=status.HTTP_400_BAD_REQUEST)
+        # Same rule as changing a role: only an Owner can bring someone into a role that
+        # moves money (or the Owner role) - else a Manager could invite a second account of
+        # their own as Owner and approve their own large refunds.
+        from .permissions import can_move_money
+        is_owner = request.user.is_superuser or (can_move_money(request.user) and request.user.role_name == "Owner")
+        if (role.can_move_money or role.name == "Owner") and not is_owner:
+            return Response({"detail": "Only an Owner can invite someone into a role that moves money."},
+                            status=status.HTTP_403_FORBIDDEN)
         import secrets
         token = secrets.token_urlsafe(32)
         StaffInvitation.objects.create(

@@ -39,6 +39,22 @@ PUBLIC_REQUEST_STATUS = {"open": "sourcing", "gauging": "sourcing",
 
 @extend_schema_serializer(component_name="ProductRequestEntry")
 class ProductRequestSerializer(serializers.ModelSerializer):
+    def validate_photo_url(self, value):
+        """Only a photo the buyer uploaded (our Cloudinary, their requests folder) - like reviews."""
+        if not value:
+            return value
+        from urllib.parse import urlparse
+
+        from django.conf import settings
+        request = self.context.get("request")
+        cid = getattr(getattr(request, "user", None), "id", None)
+        u = urlparse(value)
+        folder = f"/{settings.CLOUDINARY_UPLOAD_FOLDER}/requests/{cid}/"
+        if (u.scheme != "https" or u.netloc != "res.cloudinary.com"
+                or not u.path.startswith(f"/{settings.CLOUDINARY_CLOUD_NAME}/image/") or folder not in u.path):
+            raise serializers.ValidationError("Upload the photo here rather than linking to one.")
+        return value
+
     """Buyer view. `status` is the word buyers see: sourcing · no_supplier ·
     open (a campaign is live for it) · closed."""
     status = serializers.SerializerMethodField()

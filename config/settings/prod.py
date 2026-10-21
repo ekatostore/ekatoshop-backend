@@ -119,3 +119,8 @@ if SENTRY_DSN.startswith(("https://", "http://")):
 
 # Never pretend a message was sent: channels without a provider fail instead.
 NOTIFICATIONS_ALLOW_STUBS = False
+
+# Off in production regardless of DJANGO_DEBUG (base.py derives its default from it, which a
+# stray DJANGO_DEBUG=true on Render would flip). Switch on only deliberately, briefly.
+ADMIN_ENABLED = env.bool("DJANGO_ADMIN_ENABLED", default=False)  # noqa: F405
+API_DOCS_ENABLED = env.bool("API_DOCS_ENABLED", default=False)  # noqa: F405

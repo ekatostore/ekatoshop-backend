@@ -117,6 +117,7 @@ from django.utils import timezone  # noqa: E402
 import io  # noqa: E402
 
 from .models import ExportJob, ImportJob  # noqa: E402
+from apps.common.spreadsheet import safe_row
 
 
 def _resolve(model, value, name_field):
@@ -228,7 +229,7 @@ def _csv(header, rows):
     w = csv.writer(buf)
     w.writerow(header)
     for r in rows:
-        w.writerow(r)
+        w.writerow(safe_row(r))
     return buf.getvalue()
 
 
@@ -488,7 +489,7 @@ def _render(fmt, heads, rows, title):
         for c in ws[1]:
             c.font = Font(bold=True)
         for r in rows:
-            ws.append(r)
+            ws.append(safe_row(r))
         ws.freeze_panes = "A2"
         buf = io.BytesIO()
         wb.save(buf)
@@ -513,7 +514,7 @@ def _render(fmt, heads, rows, title):
     out = io.StringIO()
     w = csv.writer(out)
     w.writerow(heads)
-    w.writerows(rows)
+    w.writerows(safe_row(r) for r in rows)
     return out.getvalue(), "text/csv"
 
 

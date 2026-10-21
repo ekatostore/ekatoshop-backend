@@ -152,3 +152,11 @@ def consume_backup_code(staff, code) -> bool:
             bc.save(update_fields=["used_at", "updated_at"])
             return True
     return False
+
+
+def password_fingerprint(user):
+    """A short fingerprint of the current password hash: put in reset links, so a link stops
+    working the moment the password changes (one use), not just when it expires."""
+    import hashlib
+    return hashlib.sha256((user.password or "").encode()).hexdigest()[:16]
+

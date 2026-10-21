@@ -52,3 +52,6 @@ CANCEL_UNDO_MINUTES = 0
 HANDOVER_CODE_REQUIRED = False
 RISK_HOLD_FROM = 10**9
 
+# Tests run as production does: no Django admin, no public API docs (whatever .env says).
+ADMIN_ENABLED = False
+API_DOCS_ENABLED = False
