@@ -194,7 +194,7 @@ class StaffTwoFactorView(APIView):
             return Response({"detail": "Invalid session."},
                             status=status.HTTP_400_BAD_REQUEST)
 
-        code = ser.validated_data["code"]
+        code = services.normalize_code(ser.validated_data["code"])   # "3717-0672" -> "37170672"
         method = "password_2fa"
         if staff.two_factor_method == "authenticator" and staff.totp_secret:
             ok = security.verify_totp(staff.totp_secret, code)

@@ -144,8 +144,16 @@ def generate_backup_codes(staff, count):
     return raw_codes
 
 
+def normalize_code(code) -> str:
+    """Codes are SHOWN grouped ("3717-0672", "123 456"); compare the digits only."""
+    return "".join(ch for ch in str(code or "") if not ch.isspace() and ch not in "-\u2013\u2014")   # hyphen, en dash, em dash
+
+
 def consume_backup_code(staff, code) -> bool:
     from django.utils import timezone as _tz
+    code = normalize_code(code)
+    if not code:
+        return False
     for bc in staff.backup_codes.filter(used_at__isnull=True):
         if check_password(code, bc.code_hash):
             bc.used_at = _tz.now()
