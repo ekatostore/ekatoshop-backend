@@ -1,4 +1,4 @@
-# Ekatostore (API)
+# Ekatostore (Backend API)
 
 This is the backend for [Ekatostore](https://ekatostore.com), a group-buying shop for Ghana.
 
@@ -10,20 +10,20 @@ This repo is the Django API behind all of that. It owns the data, the money and 
 
 The code is split into Django apps under `apps/`, one per part of the business:
 
-| App | What lives there |
-| --- | --- |
-| `accounts` | Staff and customer accounts, sign-in (password, SMS or email codes, Google), two-step verification, sessions, roles and permissions |
-| `catalog` | Categories, suppliers, products and duty classes |
-| `campaigns` | Group buys: price tiers, targets, deadlines, and the shareable fliers and WhatsApp Status images |
-| `orders` | Checkout, Paystack payments and webhooks, delivery fees, fraud holds, delivery handover codes, receipts |
-| `ledger` | A double-entry ledger. Every cedi that moves is recorded as balanced entries |
-| `finance` | Refunds, payouts, cancellations, approvals, Paystack reconciliation, disputes and daily reports |
-| `fulfillment` | Purchase orders to suppliers and shipments from factory to door |
-| `engagement` | Product requests, saved items and alerts, reviews, support conversations, the shop's public config |
-| `notifications` | Email, SMS and in-app messages, plus the delivery webhooks from Resend, Sailup and Twilio |
-| `platform` | Business settings that Ops can change, and the audit log |
-| `ops` | The Ops dashboard, search, reports and exports |
-| `common` | Shared bits: base models, money helpers, SMS routing, Cloudinary uploads, email rendering, health checks |
+| App             | What lives there                                                                                                                    |
+| --------------- | ----------------------------------------------------------------------------------------------------------------------------------- |
+| `accounts`      | Staff and customer accounts, sign-in (password, SMS or email codes, Google), two-step verification, sessions, roles and permissions |
+| `catalog`       | Categories, suppliers, products and duty classes                                                                                    |
+| `campaigns`     | Group buys: price tiers, targets, deadlines, and the shareable fliers and WhatsApp Status images                                    |
+| `orders`        | Checkout, Paystack payments and webhooks, delivery fees, fraud holds, delivery handover codes, receipts                             |
+| `ledger`        | A double-entry ledger. Every cedi that moves is recorded as balanced entries                                                        |
+| `finance`       | Refunds, payouts, cancellations, approvals, Paystack reconciliation, disputes and daily reports                                     |
+| `fulfillment`   | Purchase orders to suppliers and shipments from factory to door                                                                     |
+| `engagement`    | Product requests, saved items and alerts, reviews, support conversations, the shop's public config                                  |
+| `notifications` | Email, SMS and in-app messages, plus the delivery webhooks from Resend, Sailup and Twilio                                           |
+| `platform`      | Business settings that Ops can change, and the audit log                                                                            |
+| `ops`           | The Ops dashboard, search, reports and exports                                                                                      |
+| `common`        | Shared bits: base models, money helpers, SMS routing, Cloudinary uploads, email rendering, health checks                            |
 
 ## Built with
 
@@ -176,12 +176,12 @@ One house rule is enforced by a test: no em dashes (—) in Python source outsid
 
 ## Handy commands
 
-| Command | What it does |
-| --- | --- |
-| `python manage.py create_owner --email … --promote` | Turns an existing staff account into an Owner |
-| `python manage.py preview_emails` | Renders every email template to `email-previews/index.html` so you can look at them in a browser. Nothing is sent |
-| `python manage.py update_geoip` | Downloads the free DB-IP database used to show where a sign-in came from. Optional |
-| `python manage.py makemigrations` | After you change a model. Commit the migration with the change |
+| Command                                             | What it does                                                                                                      |
+| --------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------- |
+| `python manage.py create_owner --email … --promote` | Turns an existing staff account into an Owner                                                                     |
+| `python manage.py preview_emails`                   | Renders every email template to `email-previews/index.html` so you can look at them in a browser. Nothing is sent |
+| `python manage.py update_geoip`                     | Downloads the free DB-IP database used to show where a sign-in came from. Optional                                |
+| `python manage.py makemigrations`                   | After you change a model. Commit the migration with the change                                                    |
 
 ## A few things to know before you change stuff
 
